@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="description" content="小米平板横屏社区首页 · 横屏瀑布流网页版" />
+  <title>小米平板内测圈 · 首页</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23FF3B30'/%3E%3Cpath d='M32 18v28M18 32h28' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- 顶部栏：关注 / 发现 / 视频 居中，右侧圆角搜索框 -->
+    <header id="topbars" class="topbars">
+      <div class="topbar">
+        <nav class="top-tabs" id="homeTabs" aria-label="首页频道"></nav>
+        <div class="search-box" id="searchBox">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M15.2 15.2 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input id="searchInput" type="text" maxlength="40" placeholder="搜索" autocomplete="off" aria-label="搜索帖子、资源、悬赏或机友" />
+          <button id="searchClear" class="search-clear" type="button" aria-label="清空搜索" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="hairline"></div>
+      <!-- 二级标签：推荐 / 热点 / 吃瓜 / 资源，靠左；上滑隐藏、回顶显示 -->
+      <div class="subbar" id="subbar">
+        <nav class="sub-tabs" id="subTabs" aria-label="发现分类"></nav>
+      </div>
+    </header>
+
+    <!-- 内容区 -->
+    <main id="content" class="content" tabindex="-1">
+      <section id="feed" class="feed" aria-live="polite"></section>
+      <section id="blankPage" class="blank-page" hidden></section>
+    </main>
+
+    <!-- 固定白色底栏：首页 / 集市 / 红色圆形 + / 消息 / 我 -->
+    <nav id="bottomBar" class="bottombar" aria-label="底部导航">
+      <div class="bottom-divider"></div>
+      <div class="bottom-row">
+        <button class="bottom-item" type="button" data-dest="HOME">首页</button>
+        <button class="bottom-item" type="button" data-dest="MARKET">集市</button>
+        <button class="bottom-plus" type="button" data-dest="PUBLISH" aria-label="发布">
+          <span class="plus-circle" aria-hidden="true">+</span>
+        </button>
+        <button class="bottom-item" type="button" data-dest="MESSAGES">消息</button>
+        <button class="bottom-item" type="button" data-dest="PROFILE">我</button>
+      </div>
+    </nav>
+
+    <!-- 卡片详情弹层 -->
+    <div id="detailOverlay" class="overlay" hidden>
+      <div class="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <div class="detail-head">
+          <span id="detailHeadTitle" class="detail-community">小米平板内测圈</span>
+          <button id="detailClose" class="detail-close" type="button" aria-label="关闭详情">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div id="detailBody" class="detail-body"></div>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
