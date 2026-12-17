@@ -1,0 +1,60 @@
+package com.tablet.community.core
+
+/** 发布草稿：只允许 图文（可带测试视频）/ 提问 / 悬赏 / 资源 四种。 */
+data class PublishDraft(
+    val kind: PostKind = PostKind.IMAGE_TEXT,
+    val communityId: String = "",
+    val title: String = "",
+    val content: String = "",
+    val tags: List<String> = emptyList(),
+    val videoTitle: String = "",
+    val videoDuration: String = "02:18",
+    val coverPalette: Int = 0,
+    val coverLabel: String = "本机测试配图",
+    // 悬赏字段（仅 kind == BOUNTY 使用）
+    val bountyReward: Int = 30,
+    // 资源字段（仅 kind == RESOURCE 使用）
+    val resourcePrice: Int = 0,
+    val resourceCategory: String = RESOURCE_CATEGORIES.first(),
+    val resourceSummary: String = "",
+    val resourcePreview: String = "",
+    val resourceDelivery: String = ""
+)
+
+sealed interface CommunityAction {
+    data class ToggleCommunityJoin(val communityId: String) : CommunityAction
+    data class ToggleFollow(val userId: String) : CommunityAction
+    data class ToggleLike(val postId: String) : CommunityAction
+    data class ToggleFavorite(val postId: String) : CommunityAction
+    data class AddComment(
+        val postId: String,
+        val content: String,
+        val replyToAuthor: String? = null
+    ) : CommunityAction
+
+    data class ToggleCommentLike(val postId: String, val commentId: String) : CommunityAction
+    data class Publish(val draft: PublishDraft) : CommunityAction
+
+    data class SubmitBounty(
+        val bountyId: String,
+        val content: String,
+        val evidence: String
+    ) : CommunityAction
+
+    data class AdoptSubmission(val bountyId: String, val submissionId: String) : CommunityAction
+    data class ReturnSubmission(val bountyId: String, val submissionId: String) : CommunityAction
+    data class WithdrawBounty(val bountyId: String) : CommunityAction
+
+    data object ClaimDailyReward : CommunityAction
+    data class TestRecharge(val packageId: String) : CommunityAction
+    data class PurchaseResource(val resourceId: String) : CommunityAction
+    data class SubmitReview(
+        val resourceId: String,
+        val rating: Int,
+        val content: String
+    ) : CommunityAction
+
+    data class MarkMessageRead(val messageId: String) : CommunityAction
+    data object MarkAllMessagesRead : CommunityAction
+    data object ResetTestData : CommunityAction
+}

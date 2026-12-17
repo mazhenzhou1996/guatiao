@@ -1,0 +1,301 @@
+package com.tablet.community
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import com.tablet.community.core.AppDestination
+import com.tablet.community.core.AppState
+import com.tablet.community.core.CommunityAction
+import com.tablet.community.core.CommunityEngine
+import com.tablet.community.core.DetailTarget
+import com.tablet.community.core.DiscoverTab
+import com.tablet.community.core.EngineResult
+import com.tablet.community.core.HomeTab
+import com.tablet.community.core.PostKind
+import com.tablet.community.core.PublishDraft
+import com.tablet.community.core.SeedData
+import com.tablet.community.core.TargetType
+import com.tablet.community.data.CommunityStore
+import java.time.Clock
+import java.time.LocalDate
+
+/**
+ * 单 Activity 的状态持有者：
+ * - 持久化状态只经 [CommunityEngine] 纯函数变更，并立即写入 SharedPreferences。
+ * - 导航、搜索词与详情选择属于会话级 UI 状态，不写入持久化数据。
+ */
+class CommunityViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val store = CommunityStore(application)
+    private val engine = CommunityEngine()
+    private val clock: Clock = Clock.systemDefaultZone()
+
+    var state: AppState by mutableStateOf(loadInitialState())
+        private set
+
+    var destination: AppDestination by mutableStateOf(AppDestination.HOME)
+        private set
+
+    var homeTab: HomeTab by mutableStateOf(HomeTab.DISCOVER)
+        private set
+
+    var discoverTab: DiscoverTab by mutableStateOf(DiscoverTab.RECOMMEND)
+        private set
+
+    var selectedDetail: DetailTarget? by mutableStateOf(null)
+        private set
+
+    var searchQuery: String by mutableStateOf("")
+        private set
+
+    var publishDraft: PublishDraft by mutableStateOf(defaultDraft())
+        private set
+
+    var toastMessage: String? by mutableStateOf(null)
+        private set
+
+    var toastNonce: Int by mutableIntStateOf(0)
+        private set
+
+    private fun loadInitialState(): AppState {
+        val loaded = store.load()
+        if (loaded != null) return loaded
+        val fresh = SeedData.seed(clock.millis(), LocalDate.now(clock))
+        store.save(fresh)
+        return fresh
+    }
+
+    private fun defaultDraft(kind: PostKind = PostKind.IMAGE_TEXT): PublishDraft {
+        val preferredCommunity = if (kind == PostKind.BOUNTY) {
+            "c_gossip"
+        } else {
+            state.communities.firstOrNull { it.id in state.joinedCommunityIds }?.id ?: "c_pad"
+        }
+        return PublishDraft(
+            kind = kind,
+            communityId = preferredCommunity,
+            title = "",
+            content = "",
+            tags = emptyList(),
+            videoTitle = "",
+            videoDuration = "02:18",
+            coverPalette = 0,
+            coverLabel = "本机测试配图",
+            bountyReward = 30,
+            resourcePrice = 0,
+            resourceCategory = "效率模板",
+            resourceSummary = "",
+            resourcePreview = "",
+            resourceDelivery = ""
+        )
+    }
+
+    private fun notify(message: String) {
+        if (message.isBlank()) return
+        toastMessage = message
+        toastNonce += 1
+    }
+
+    /** 执行核心动作，统一落盘、提示与详情联动。 */
+    fun execute(action: CommunityAction, silentSuccess: Boolean = false): EngineResult {
+        val result = engine.dispatch(state, action, clock.millis(), LocalDate.now(clock))
+        if (result.state != state) {
+            state = result.state
+            store.save(state)
+        }
+        if (!silentSuccess || !result.ok) {
+            notify(result.message)
+        }
+        return result
+    }
+
+    // ------------------------------------------------------------------
+    // 导航 / 搜索 / 详情
+    // ------------------------------------------------------------------
+
+    fun navigateTo(target: AppDestination) {
+        // 详情改为按需弹层，切换底部导航时始终关闭。
+        selectedDetail = null
+        if (destination == target) {
+            searchQuery = ""
+            return
+        }
+        destination = target
+        searchQuery = ""
+    }
+
+    fun openDetail(target: DetailTarget) {
+        selectedDetail = target
+    }
+
+    fun closeDetail() {
+        selectedDetail = null
+    }
+
+    fun selectHomeTab(tab: HomeTab) {
+        homeTab = tab
+        searchQuery = ""
+    }
+
+    fun selectDiscoverTab(tab: DiscoverTab) {
+        discoverTab = tab
+    }
+
+    fun updateSearchQuery(value: String) {
+        searchQuery = value.take(40)
+    }
+
+    fun clearSearch() {
+        searchQuery = ""
+    }
+
+    fun useSearchSuggestion(suggestion: String) {
+        searchQuery = suggestion
+    }
+
+    /** 从吃瓜 / 资源等入口进入发布页并预置类型。 */
+    fun startCompose(kind: PostKind = PostKind.IMAGE_TEXT) {
+        publishDraft = defaultDraft(kind)
+        destination = AppDestination.PUBLISH
+        searchQuery = ""
+        selectedDetail = null
+    }
+
+    /** 从社群管理弹窗直接进入发布页，并预选目标社群。 */
+    fun composeInCommunity(communityId: String) {
+        val base = defaultDraft(if (publishDraft.kind == PostKind.BOUNTY) PostKind.IMAGE_TEXT else publishDraft.kind)
+        publishDraft = base.copy(communityId = communityId)
+        destination = AppDestination.PUBLISH
+        searchQuery = ""
+        selectedDetail = null
+    }
+
+    fun updateDraft(draft: PublishDraft) {
+        publishDraft = draft
+    }
+
+    /** 发布页顶部的类型切换：保留已填内容，悬赏自动切换到吃瓜情报局。 */
+    fun changePublishKind(kind: PostKind) {
+        val draft = publishDraft
+        val newCommunity = when {
+            kind == PostKind.BOUNTY -> "c_gossip"
+            draft.communityId == "c_gossip" && draft.kind == PostKind.BOUNTY ->
+                state.communities.firstOrNull { it.id in state.joinedCommunityIds && it.id != "c_gossip" }?.id ?: "c_pad"
+            else -> draft.communityId
+        }
+        publishDraft = draft.copy(
+            kind = kind,
+            communityId = newCommunity,
+            videoTitle = if (kind == PostKind.IMAGE_TEXT) draft.videoTitle else ""
+        )
+    }
+
+    fun publish() {
+        val draft = publishDraft
+        val result = execute(CommunityAction.Publish(draft))
+        if (!result.ok) return
+        destination = AppDestination.HOME
+        homeTab = HomeTab.DISCOVER
+        searchQuery = ""
+        selectedDetail = result.detail
+        when (draft.kind) {
+            PostKind.BOUNTY -> discoverTab = DiscoverTab.GOSSIP
+            PostKind.RESOURCE -> discoverTab = DiscoverTab.RESOURCE
+            else -> discoverTab = DiscoverTab.RECOMMEND
+        }
+        publishDraft = defaultDraft()
+    }
+
+    // ------------------------------------------------------------------
+    // 互动快捷方法
+    // ------------------------------------------------------------------
+
+    fun toggleLike(postId: String) = execute(CommunityAction.ToggleLike(postId), silentSuccess = true)
+
+    fun toggleFavorite(postId: String) = execute(CommunityAction.ToggleFavorite(postId), silentSuccess = true)
+
+    fun toggleCommentLike(postId: String, commentId: String) =
+        execute(CommunityAction.ToggleCommentLike(postId, commentId), silentSuccess = true)
+
+    fun toggleFollow(userId: String) = execute(CommunityAction.ToggleFollow(userId), silentSuccess = true)
+
+    fun toggleCommunityJoin(communityId: String) = execute(CommunityAction.ToggleCommunityJoin(communityId))
+
+    fun addComment(postId: String, content: String, replyToAuthor: String? = null) =
+        execute(CommunityAction.AddComment(postId, content, replyToAuthor))
+
+    // ------------------------------------------------------------------
+    // 悬赏 / 资源 / 瓜子 / 消息 / 重置
+    // ------------------------------------------------------------------
+
+    fun submitBounty(bountyId: String, content: String, evidence: String) {
+        val result = execute(CommunityAction.SubmitBounty(bountyId, content, evidence))
+        if (result.ok) result.detail?.let { selectedDetail = it }
+    }
+
+    fun adoptSubmission(bountyId: String, submissionId: String) {
+        val result = execute(CommunityAction.AdoptSubmission(bountyId, submissionId))
+        if (result.ok) result.detail?.let { selectedDetail = it }
+    }
+
+    fun returnSubmission(bountyId: String, submissionId: String) {
+        val result = execute(CommunityAction.ReturnSubmission(bountyId, submissionId))
+        if (result.ok) result.detail?.let { selectedDetail = it }
+    }
+
+    fun withdrawBounty(bountyId: String) {
+        val result = execute(CommunityAction.WithdrawBounty(bountyId))
+        if (result.ok) result.detail?.let { selectedDetail = it }
+    }
+
+    fun purchaseResource(resourceId: String) {
+        val result = execute(CommunityAction.PurchaseResource(resourceId))
+        if (result.ok) result.detail?.let { selectedDetail = it }
+    }
+
+    fun submitReview(resourceId: String, rating: Int, content: String): EngineResult =
+        execute(CommunityAction.SubmitReview(resourceId, rating, content))
+
+    fun claimDailyReward() = execute(CommunityAction.ClaimDailyReward)
+
+    fun testRecharge(packageId: String) = execute(CommunityAction.TestRecharge(packageId))
+
+    fun markAllMessagesRead() = execute(CommunityAction.MarkAllMessagesRead, silentSuccess = false)
+
+    fun openMessage(messageId: String) {
+        val result = execute(CommunityAction.MarkMessageRead(messageId), silentSuccess = true)
+        if (!result.ok) return
+        val target = result.detail ?: return
+        selectedDetail = target
+        searchQuery = ""
+        when (target.type) {
+            TargetType.BOUNTY -> {
+                destination = AppDestination.HOME
+                homeTab = HomeTab.DISCOVER
+                discoverTab = DiscoverTab.GOSSIP
+            }
+            TargetType.RESOURCE -> {
+                destination = AppDestination.MARKET
+            }
+            TargetType.POST -> {
+                destination = AppDestination.HOME
+                homeTab = HomeTab.DISCOVER
+                discoverTab = DiscoverTab.RECOMMEND
+            }
+        }
+    }
+
+    fun resetTestData() {
+        val result = execute(CommunityAction.ResetTestData)
+        if (!result.ok) return
+        destination = AppDestination.HOME
+        homeTab = HomeTab.DISCOVER
+        discoverTab = DiscoverTab.RECOMMEND
+        selectedDetail = null
+        searchQuery = ""
+        publishDraft = defaultDraft()
+    }
+}
