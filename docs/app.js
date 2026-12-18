@@ -27,6 +27,9 @@
     u_xia:   { name: '夏木同学',   color: '#C93F86', badge: '内测机友' }
   };
 
+  // 当前登录的测试账号（评论时使用）
+  var ME = AUTHORS.u_me;
+
   var COMMUNITIES = {
     c_pad: '小米平板内测圈',
     c_photo: '影像创作社',
@@ -694,15 +697,24 @@
     var liked = !!state.liked[p.id];
     var likes = p.likes + (liked ? 1 : 0);
     var community = COMMUNITIES[p.communityId] || '';
-    detailHeadTitle.textContent = community;
+    detailHeadTitle.textContent = community || '帖子详情';
 
-    var html = '';
-    html += '<div class="d-chips">' +
+    // 左栏：大图（配图标签叠在图片上）
+    var cover = coverHtml(
+      p.palette,
+      p.title,
+      'd-media d-media-lg',
+      p.mediaLabel ? '<div class="d-media-label">' + esc(p.mediaLabel) + '</div>' : ''
+    );
+
+    // 右栏：帖子详情
+    var right = '';
+    right += '<div class="d-chips">' +
       '<span class="chip">' + KIND_LABEL[p.kind] + '</span>' +
       '<span class="chip accent">' + (p.kind === 'RESOURCE' ? '原创资源' : (p.kind === 'BOUNTY' ? '内测悬赏' : '内测样本')) + '</span>' +
       '</div>';
-    html += '<h2 class="d-title" id="detailTitle">' + esc(p.title) + '</h2>';
-    html += '<div class="d-author-row">' +
+    right += '<h2 class="d-title" id="detailTitle">' + esc(p.title) + '</h2>';
+    right += '<div class="d-author-row">' +
       '<span class="avatar lg" style="background:' + p.authorColor + '" aria-hidden="true">' + esc(p.authorName.charAt(0)) + '</span>' +
       '<div class="d-author-info">' +
         '<div class="d-author-name">' + esc(p.authorName) + '<span class="d-badge">' + esc(p.authorBadge) + '</span></div>' +
@@ -712,41 +724,31 @@
       '</div>';
 
     if (p.kind === 'BOUNTY' || p.kind === 'RESOURCE') {
-      html += '<div class="d-info-grid">';
+      right += '<div class="d-info-grid">';
       if (p.kind === 'BOUNTY') {
-        html += '<div class="d-info-cell"><div class="d-info-label">悬赏金额</div><div class="d-info-value">' + p.reward + ' 瓜子</div></div>' +
+        right += '<div class="d-info-cell"><div class="d-info-label">悬赏金额</div><div class="d-info-value">' + p.reward + ' 瓜子</div></div>' +
           '<div class="d-info-cell"><div class="d-info-label">悬赏状态</div><div class="d-info-value">' + esc(p.bountyStatus) + '</div></div>' +
           '<div class="d-info-cell"><div class="d-info-label">发布社群</div><div class="d-info-value">' + esc(community) + '</div></div>';
       } else {
         var priceText = p.price === 0 ? '免费领取' : '¥' + p.price + ' · 测试支付';
-        html += '<div class="d-info-cell"><div class="d-info-label">资源价格</div><div class="d-info-value">' + priceText + '</div></div>' +
+        right += '<div class="d-info-cell"><div class="d-info-label">资源价格</div><div class="d-info-value">' + priceText + '</div></div>' +
           '<div class="d-info-cell"><div class="d-info-label">资源分类</div><div class="d-info-value">' + esc(p.category) + '</div></div>' +
           '<div class="d-info-cell"><div class="d-info-label">当前版本</div><div class="d-info-value">' + esc(p.version) + '</div></div>';
       }
-      html += '</div>';
+      right += '</div>';
     }
 
-    html += '<p class="d-text" style="margin-top:16px">' + esc(p.content) + '</p>';
-
-    html += '<div class="d-tags">' + p.tags.map(function (t) {
-      return '<span class="d-tag">#' + esc(t) + '</span>';
-    }).join('') + '</div>';
-
-    if (p.mediaLabel) {
-      // 在封面上叠加配图标签（放在封面容器内部）
-      html += coverHtml(p.palette, p.title, 'd-media',
-        '<div class="d-media-label">' + esc(p.mediaLabel) + '</div>');
-    }
+    right += '<p class="d-text" style="margin-top:14px">' + esc(p.content) + '</p>';
 
     if (p.video) {
-      html += '<div class="d-video">' +
+      right += '<div class="d-video">' +
         '<span class="d-video-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>' +
         '<div><div class="d-video-title">' + esc(p.video.title) + '</div>' +
         '<div class="d-video-sub">测试视频占位 · ' + esc(p.video.duration) + '</div></div>' +
         '</div>';
     }
 
-    html += '<div class="d-stats">' +
+    right += '<div class="d-stats">' +
       '<button class="d-stat-btn' + (liked ? ' liked' : '') + '" type="button" data-detail-like="' + p.id + '" aria-pressed="' + liked + '">' +
         heartIcon() + '<span>' + formatCount(likes) + '</span><span style="color:var(--ink-faint)">点赞</span>' +
       '</button>' +
@@ -754,11 +756,36 @@
       '<span class="d-stat">评论 ' + p.comments.length + '</span>' +
       '</div>';
 
-    html += '<div class="d-comments-title">评论 ' + p.comments.length + '</div>';
+    // 标签
+    right += '<div class="d-section">' +
+      '<div class="d-section-title">标签</div>' +
+      '<div class="d-tags">' + (p.tags.length ? p.tags.map(function (t) {
+        return '<span class="d-tag">#' + esc(t) + '</span>';
+      }).join('') : '<span class="d-tag-empty">暂无标签</span>') + '</div>' +
+      '</div>';
+
+    // 社区
+    right += '<div class="d-section">' +
+      '<div class="d-section-title">社区</div>' +
+      '<div class="d-community-row">' +
+        '<span class="d-community-dot" aria-hidden="true"></span>' +
+        '<span class="d-community-name">' + esc(community) + '</span>' +
+      '</div>' +
+      '</div>';
+
+    // 评论输入框
+    right += '<div class="d-comment-box">' +
+      '<span class="avatar" style="background:' + ME.color + ';width:32px;height:32px;font-size:13px" aria-hidden="true">' + esc(ME.name.charAt(0)) + '</span>' +
+      '<input id="dCommentInput" class="d-comment-input" type="text" maxlength="120" placeholder="说点什么…" autocomplete="off" aria-label="输入评论" data-post-id="' + p.id + '" />' +
+      '<button class="d-comment-send" type="button" data-comment-send="' + p.id + '">发送</button>' +
+      '</div>';
+
+    // 评论详情
+    right += '<div class="d-comments-title">评论 ' + p.comments.length + '</div>';
     if (p.comments.length === 0) {
-      html += '<div class="d-no-comments">还没有评论，来做第一个分享的人吧。</div>';
+      right += '<div class="d-no-comments">还没有评论，来做第一个分享的人吧。</div>';
     } else {
-      html += '<div class="d-comments">' + p.comments.map(function (c) {
+      right += '<div class="d-comments">' + p.comments.map(function (c) {
         return '<div class="d-comment">' +
           '<span class="avatar" style="background:' + c.color + ';width:28px;height:28px;font-size:12px" aria-hidden="true">' + esc(c.authorName.charAt(0)) + '</span>' +
           '<div class="d-comment-body">' +
@@ -769,7 +796,25 @@
       }).join('') + '</div>';
     }
 
-    detailBody.innerHTML = html;
+    detailBody.innerHTML = '<div class="d-split">' +
+      '<div class="d-left">' + cover + '</div>' +
+      '<div class="d-right">' + right + '</div>' +
+      '</div>';
+  }
+
+  function submitComment(id) {
+    var p = findPost(id);
+    if (!p) return;
+    var input = detailBody.querySelector('#dCommentInput');
+    if (!input) return;
+    var text = (input.value || '').trim();
+    if (!text) { input.focus(); return; }
+    p.comments.push({ authorName: ME.name, color: ME.color, text: text });
+    var keepScroll = detailBody.scrollTop;
+    renderDetail(p);
+    detailBody.scrollTop = keepScroll;
+    var input2 = detailBody.querySelector('#dCommentInput');
+    if (input2) input2.focus();
   }
 
   function openDetail(id) {
@@ -882,7 +927,20 @@
 
   detailBody.addEventListener('click', function (e) {
     var likeBtn = e.target.closest('[data-detail-like]');
-    if (likeBtn) toggleLike(likeBtn.getAttribute('data-detail-like'));
+    if (likeBtn) {
+      toggleLike(likeBtn.getAttribute('data-detail-like'));
+      return;
+    }
+    var sendBtn = e.target.closest('[data-comment-send]');
+    if (sendBtn) submitComment(sendBtn.getAttribute('data-comment-send'));
+  });
+
+  detailBody.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var input = e.target.closest('#dCommentInput');
+    if (!input) return;
+    e.preventDefault();
+    submitComment(input.getAttribute('data-post-id') || state.selectedPostId);
   });
 
   detailClose.addEventListener('click', closeDetail);
@@ -915,4 +973,11 @@
   // -------------------------------------------------------------------------
 
   renderAll();
+
+  // 支持 #p=帖子ID 直接打开详情（方便分享与联调）
+  var hashMatch = /^#p=(.+)$/.exec(window.location.hash || '');
+  if (hashMatch) {
+    var deepLinkPost = findPost(decodeURIComponent(hashMatch[1]));
+    if (deepLinkPost) openDetail(deepLinkPost.id);
+  }
 })();
