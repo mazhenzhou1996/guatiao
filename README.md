@@ -1,12 +1,12 @@
-### 🌐 [点击进入在线网页版（横屏）：https://mazhenzhou1996.github.io/tablet-community/](https://mazhenzhou1996.github.io/tablet-community/)
+### 🌐 [点击进入在线网页版（横屏）：https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
-# 小米平板横屏社区首页（tablet-community）
+# 小米平板横屏社区首页（guatiao）
 
 Jetpack Compose 编写的 Android 平板横屏社区 App，当前版本聚焦改造后的首页，其余底部入口仅保留空白占位，供后续逐步开发。
 
 ## 网页版（横屏）
 
-- 在线地址：**[https://mazhenzhou1996.github.io/tablet-community/](https://mazhenzhou1996.github.io/tablet-community/)**
+- 在线地址：**[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)**
 - 纯静态网页实现，无任何外部依赖，源码位于 [`docs/`](docs/)（`index.html` / `styles.css` / `app.js`），由 GitHub Pages 发布。
 - 与 App 首页一致：白色顶栏与底栏、居中的 `关注 / 发现 / 视频`、二级标签 `推荐 / 热点 / 吃瓜 / 资源`、四列 3:4 封面瀑布流、上滑收起二级标签、无灰色点击高亮、白色空白占位页。
 - 网页版额外支持：卡片详情弹层、详情内点赞与卡片点赞同步、搜索过滤（如输入 `Compose`）、点击 `集市 / + / 消息 / 我` 进入空白占位页。

@@ -9,12 +9,16 @@ android {
     compileSdk = 35
     buildToolsVersion = "34.0.0"
 
+    // 桌面显示的应用名带版本号，版本号只在这里维护一处
+    val baseVersionName = "1.0.1"
+
     defaultConfig {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-internal"
+        versionCode = 2
+        versionName = baseVersionName
+        manifestPlaceholders["appLabel"] = "瓜条 v$baseVersionName"
         vectorDrawables { useSupportLibrary = true }
     }
 

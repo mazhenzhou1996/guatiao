@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tablet.community.BuildConfig
 import com.tablet.community.CommunityViewModel
 import com.tablet.community.core.AppDestination
 
@@ -63,11 +64,14 @@ fun CommunityApp(vm: CommunityViewModel) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (vm.destination) {
                     AppDestination.HOME -> HomeScreen(vm)
-                    // 集市 / + / 消息 / 我 的页面内容已清空，仅保留底栏入口，后续再逐步开发。
+                    // 集市 / + / 消息 的页面内容已清空，仅保留底栏入口，后续再逐步开发。
                     AppDestination.MARKET,
                     AppDestination.PUBLISH,
-                    AppDestination.MESSAGES,
-                    AppDestination.PROFILE -> EmptySection()
+                    AppDestination.MESSAGES -> EmptySection()
+                    // “我”页为空白占位，底部常显版本号，便于区分每次安装的构建。
+                    AppDestination.PROFILE -> EmptySection(
+                        footer = "瓜条 v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}"
+                    )
                 }
             }
             HomeBottomBar(vm)
@@ -92,14 +96,25 @@ fun CommunityApp(vm: CommunityViewModel) {
     }
 }
 
-/** 尚未开发的空白页面：白底无内容，只保留底部导航。 */
+/** 尚未开发的空白页面：白底无内容，只保留底部导航；footer 用于展示版本号等辅助信息。 */
 @Composable
-private fun EmptySection() {
+private fun EmptySection(footer: String? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CardWhite)
-    )
+    ) {
+        if (footer != null) {
+            Text(
+                text = footer,
+                color = InkSoft.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+            )
+        }
+    }
 }
 
 /**
