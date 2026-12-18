@@ -295,6 +295,22 @@
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + HEART_PATH + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   }
 
+  function starIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9L3.5 9.8l5.9-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
+
+  function bubbleIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.4c0 3.7-3.6 6.7-8 6.7-.9 0-1.8-.1-2.6-.4L5 20l1.2-3.3C4.8 15.4 4 14 4 12.4 4 8.7 7.6 5.7 12 5.7s8 3 8 6.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
+
+  function shareIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 15.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  }
+
+  function searchIcon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.4 15.4 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  }
+
   // -------------------------------------------------------------------------
   // 封面绘制：与 App 首页一致的渐变配色 + 场景插画
   // -------------------------------------------------------------------------
@@ -699,7 +715,7 @@
     var community = COMMUNITIES[p.communityId] || '';
     detailHeadTitle.textContent = community || '帖子详情';
 
-    // 左栏：大图（配图标签叠在图片上）
+    // 左栏：大图
     var cover = coverHtml(
       p.palette,
       p.title,
@@ -707,22 +723,47 @@
       p.mediaLabel ? '<div class="d-media-label">' + esc(p.mediaLabel) + '</div>' : ''
     );
 
-    // 右栏：帖子详情
     var right = '';
-    right += '<div class="d-chips">' +
-      '<span class="chip">' + KIND_LABEL[p.kind] + '</span>' +
-      '<span class="chip accent">' + (p.kind === 'RESOURCE' ? '原创资源' : (p.kind === 'BOUNTY' ? '内测悬赏' : '内测样本')) + '</span>' +
-      '</div>';
-    right += '<h2 class="d-title" id="detailTitle">' + esc(p.title) + '</h2>';
-    right += '<div class="d-author-row">' +
+
+    // 作者行 + 关注
+    right += '<div class="x-author">' +
       '<span class="avatar lg" style="background:' + p.authorColor + '" aria-hidden="true">' + esc(p.authorName.charAt(0)) + '</span>' +
-      '<div class="d-author-info">' +
-        '<div class="d-author-name">' + esc(p.authorName) + '<span class="d-badge">' + esc(p.authorBadge) + '</span></div>' +
-        '<div class="d-time">' + formatAge(p.ageMinutes) + ' · 内测样本</div>' +
+      '<div class="x-author-name">' + esc(p.authorName) +
+        '<span class="x-badge">' + esc(p.authorBadge) + '</span>' +
       '</div>' +
-      '<span class="d-follow">已关注</span>' +
+      '<button class="x-follow" type="button">关注</button>' +
       '</div>';
 
+    // 标题
+    right += '<h2 class="x-title" id="detailTitle">' + esc(p.title) + '</h2>';
+
+    // 正文
+    right += '<div class="x-text">' + esc(p.content) + '</div>';
+
+    // 话题标签（行内）
+    if (p.tags && p.tags.length) {
+      right += '<div class="x-tags">' + p.tags.map(function (t) {
+        return '<span class="x-tag">#' + esc(t) + '</span>';
+      }).join('') + '</div>';
+    }
+
+    // 猜你想搜
+    if (p.tags && p.tags.length) {
+      right += '<div class="x-guess">' +
+        '<span class="x-guess-icon">' + searchIcon() + '</span>' +
+        '<span class="x-guess-label">猜你想搜</span>' +
+        '<span class="x-guess-key">' + esc(p.tags[0]) + '</span>' +
+        '</div>';
+    }
+
+    // 社区 + 发布时间
+    right += '<div class="x-meta">' +
+      '<span class="x-community"><span class="x-community-dot" aria-hidden="true"></span>' + esc(community) + '</span>' +
+      '<span class="x-dot">·</span><span>编辑于 ' + formatAge(p.ageMinutes) + '</span>' +
+      '<span class="x-dot">·</span><span>内测样本</span>' +
+      '</div>';
+
+    // 悬赏 / 资源附加信息
     if (p.kind === 'BOUNTY' || p.kind === 'RESOURCE') {
       right += '<div class="d-info-grid">';
       if (p.kind === 'BOUNTY') {
@@ -738,8 +779,6 @@
       right += '</div>';
     }
 
-    right += '<p class="d-text" style="margin-top:14px">' + esc(p.content) + '</p>';
-
     if (p.video) {
       right += '<div class="d-video">' +
         '<span class="d-video-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>' +
@@ -748,58 +787,70 @@
         '</div>';
     }
 
-    right += '<div class="d-stats">' +
-      '<button class="d-stat-btn' + (liked ? ' liked' : '') + '" type="button" data-detail-like="' + p.id + '" aria-pressed="' + liked + '">' +
-        heartIcon() + '<span>' + formatCount(likes) + '</span><span style="color:var(--ink-faint)">点赞</span>' +
-      '</button>' +
-      '<span class="d-stat">收藏 ' + formatCount(p.favorites) + '</span>' +
-      '<span class="d-stat">评论 ' + p.comments.length + '</span>' +
-      '</div>';
+    right += '<div class="x-divider"></div>';
 
-    // 标签
-    right += '<div class="d-section">' +
-      '<div class="d-section-title">标签</div>' +
-      '<div class="d-tags">' + (p.tags.length ? p.tags.map(function (t) {
-        return '<span class="d-tag">#' + esc(t) + '</span>';
-      }).join('') : '<span class="d-tag-empty">暂无标签</span>') + '</div>' +
-      '</div>';
-
-    // 社区
-    right += '<div class="d-section">' +
-      '<div class="d-section-title">社区</div>' +
-      '<div class="d-community-row">' +
-        '<span class="d-community-dot" aria-hidden="true"></span>' +
-        '<span class="d-community-name">' + esc(community) + '</span>' +
-      '</div>' +
-      '</div>';
-
-    // 评论输入框
-    right += '<div class="d-comment-box">' +
-      '<span class="avatar" style="background:' + ME.color + ';width:32px;height:32px;font-size:13px" aria-hidden="true">' + esc(ME.name.charAt(0)) + '</span>' +
-      '<input id="dCommentInput" class="d-comment-input" type="text" maxlength="120" placeholder="说点什么…" autocomplete="off" aria-label="输入评论" data-post-id="' + p.id + '" />' +
-      '<button class="d-comment-send" type="button" data-comment-send="' + p.id + '">发送</button>' +
-      '</div>';
-
-    // 评论详情
-    right += '<div class="d-comments-title">评论 ' + p.comments.length + '</div>';
+    // 评论列表
+    right += '<div class="x-comments-title">共 ' + p.comments.length + ' 条评论</div>';
     if (p.comments.length === 0) {
-      right += '<div class="d-no-comments">还没有评论，来做第一个分享的人吧。</div>';
+      right += '<div class="x-no-comments">还没有评论，来说两句吧。</div>';
     } else {
-      right += '<div class="d-comments">' + p.comments.map(function (c) {
-        return '<div class="d-comment">' +
-          '<span class="avatar" style="background:' + c.color + ';width:28px;height:28px;font-size:12px" aria-hidden="true">' + esc(c.authorName.charAt(0)) + '</span>' +
-          '<div class="d-comment-body">' +
-            '<div class="d-comment-name">' + esc(c.authorName) + '</div>' +
-            '<div class="d-comment-text">' + esc(c.text) + '</div>' +
-          '</div>' +
-        '</div>';
+      right += '<div class="x-comments">' + p.comments.map(function (c, idx) {
+        return commentHtml(c, idx);
       }).join('') + '</div>';
     }
+
+    // 底部操作栏：输入框 + 点赞 / 收藏 / 评论 / 分享
+    right += '<div class="x-actionbar">' +
+      '<div class="x-input-wrap">' +
+        '<input id="dCommentInput" class="x-input" type="text" maxlength="120" placeholder="说点什么…" autocomplete="off" aria-label="输入评论" data-post-id="' + p.id + '" />' +
+        '<button class="x-send" type="button" hidden data-comment-send="' + p.id + '">发送</button>' +
+      '</div>' +
+      '<button class="x-act' + (liked ? ' liked' : '') + '" type="button" data-detail-like="' + p.id + '" aria-pressed="' + liked + '" aria-label="点赞">' +
+        heartIcon() + '<span>' + formatCount(likes) + '</span>' +
+      '</button>' +
+      '<button class="x-act" type="button" aria-label="收藏">' + starIcon() + '<span>' + formatCount(p.favorites) + '</span></button>' +
+      '<button class="x-act" type="button" aria-label="评论">' + bubbleIcon() + '<span>' + p.comments.length + '</span></button>' +
+      '<button class="x-act" type="button" aria-label="分享">' + shareIcon() + '</button>' +
+      '</div>';
 
     detailBody.innerHTML = '<div class="d-split">' +
       '<div class="d-left">' + cover + '</div>' +
       '<div class="d-right">' + right + '</div>' +
       '</div>';
+  }
+
+  function commentHtml(c, idx) {
+    var time = c.time || formatAge(70 * (idx + 1));
+    var place = c.location || ['山东', '北京', '广东', '浙江', '江苏', '四川'][idx % 6];
+    var likeCount = typeof c.likes === 'number' ? c.likes : (idx * 7 + 2);
+    var replyCount = c.replies ? c.replies.length : 0;
+
+    var out = '<div class="x-comment">' +
+      '<span class="avatar" style="background:' + c.color + ';width:34px;height:34px;font-size:13px" aria-hidden="true">' + esc(c.authorName.charAt(0)) + '</span>' +
+      '<div class="x-comment-body">' +
+        '<div class="x-comment-name">' + esc(c.authorName) + '</div>' +
+        '<div class="x-comment-text">' + esc(c.text) + '</div>' +
+        '<div class="x-comment-meta">' +
+          '<span>' + time + '</span><span>' + place + '</span>' +
+          '<span class="x-c-reply">回复</span>' +
+          '<span class="x-c-act">' + heartIcon() + likeCount + '</span>' +
+          (replyCount ? '<span class="x-c-act">' + bubbleIcon() + replyCount + '</span>' : '') +
+        '</div>';
+
+    if (c.replies && c.replies.length) {
+      out += '<div class="x-replies">' + c.replies.map(function (r) {
+        return '<div class="x-reply">' +
+          '<span class="avatar" style="background:' + r.color + ';width:24px;height:24px;font-size:11px" aria-hidden="true">' + esc(r.authorName.charAt(0)) + '</span>' +
+          '<div class="x-reply-body">' +
+            '<div class="x-comment-name">' + esc(r.authorName) + '</div>' +
+            '<div class="x-comment-text">' + esc(r.text) + '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    out += '</div></div>';
+    return out;
   }
 
   function submitComment(id) {
@@ -941,6 +992,14 @@
     if (!input) return;
     e.preventDefault();
     submitComment(input.getAttribute('data-post-id') || state.selectedPostId);
+  });
+
+  detailBody.addEventListener('input', function (e) {
+    var input = e.target.closest('#dCommentInput');
+    if (!input) return;
+    var bar = input.closest('.x-input-wrap');
+    var send = bar && bar.querySelector('[data-comment-send]');
+    if (send) send.hidden = !input.value.trim();
   });
 
   detailClose.addEventListener('click', closeDetail);

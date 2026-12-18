@@ -1200,3 +1200,358 @@ button:focus-visible {
     max-height: none;
   }
 }
+
+/* ===== 详情页（参考小红书笔记详情版式） ===== */
+.detail-dialog {
+  width: min(1180px, 94vw);
+  max-height: 92vh;
+  max-height: 92dvh;
+}
+
+.detail-body {
+  padding: 20px 26px 0;
+}
+
+.d-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.d-left {
+  position: sticky;
+  top: 0;
+}
+
+.d-media-lg {
+  margin-top: 0;
+  aspect-ratio: 3 / 4;
+  max-height: 68vh;
+  border-radius: 14px;
+}
+
+.d-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 60vh;
+  padding-bottom: 12px;
+}
+
+/* 作者行 */
+.x-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.x-author-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.x-badge {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #F2EFEA;
+  color: var(--ink-faint);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.x-follow {
+  margin-left: auto;
+  flex: none;
+  height: 32px;
+  padding: 0 18px;
+  border: 1px solid #FF2E4D;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #FF2E4D;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 标题 / 正文 */
+.x-title {
+  margin: 14px 0 10px;
+  font-size: 21px;
+  line-height: 30px;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.x-text {
+  font-size: 14px;
+  line-height: 1.85;
+  color: #3C3731;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+/* 话题标签 */
+.x-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 10px;
+}
+
+.x-tag {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #2B5A9E;
+}
+
+/* 猜你想搜 */
+.x-guess {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: #F4F1EC;
+  font-size: 12.5px;
+  color: #6B6257;
+}
+
+.x-guess-icon {
+  display: inline-flex;
+  color: var(--ink-soft);
+}
+
+.x-guess-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.x-guess-key {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 社区 + 时间 */
+.x-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.x-community {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-soft);
+}
+
+.x-community-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #FF7A2F;
+}
+
+.x-dot {
+  color: var(--ink-ghost);
+}
+
+.x-divider {
+  height: 1px;
+  margin: 16px 0;
+  background: var(--line);
+}
+
+/* 评论区 */
+.x-comments-title {
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.x-no-comments {
+  padding: 6px 0 20px;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.x-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.x-comment {
+  display: flex;
+  gap: 10px;
+}
+
+.x-comment-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.x-comment-name {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.x-comment-text {
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #2C2824;
+  word-break: break-word;
+}
+
+.x-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.x-c-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.x-c-act svg {
+  width: 13px;
+  height: 13px;
+}
+
+.x-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F6F3EE;
+}
+
+.x-reply {
+  display: flex;
+  gap: 8px;
+}
+
+.x-reply-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 底部操作栏 */
+.x-actionbar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+  padding: 12px 0 14px;
+  background: #FCFBF9;
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.x-input-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 4px 0 16px;
+  border-radius: 999px;
+  background: #F4F1EC;
+}
+
+.x-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.x-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.x-send {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #FF2E4D;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.x-act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.x-act svg {
+  width: 21px;
+  height: 21px;
+}
+
+.x-act.liked {
+  color: var(--like);
+}
+
+.x-act.liked svg path {
+  fill: currentColor;
+}
+
+@media (max-width: 900px) {
+  .d-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .d-left {
+    position: static;
+  }
+
+  .d-media-lg {
+    aspect-ratio: 16 / 9;
+    max-height: none;
+  }
+
+  .d-right {
+    min-height: 0;
+  }
+
+  .x-actionbar {
+    gap: 10px;
+  }
+}
+.x-c-reply {
+  color: #8A8177;
+}
