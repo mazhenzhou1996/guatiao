@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import com.tablet.community.core.AppDestination
+import com.tablet.community.core.Comment
 import com.tablet.community.core.AppState
 import com.tablet.community.core.CommunityAction
 import com.tablet.community.core.CommunityEngine
@@ -133,6 +134,63 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun closeDetail() {
         selectedDetail = null
+    }
+
+    // ------------------------------------------------------------------
+    // 社区页 / 举报评论
+    // ------------------------------------------------------------------
+
+    var openedCommunityId: String? by mutableStateOf(null)
+        private set
+
+    fun openCommunity(communityId: String) {
+        selectedDetail = null
+        openedCommunityId = communityId
+    }
+
+    fun closeCommunity() {
+        openedCommunityId = null
+    }
+
+    var reportedComment: Comment? by mutableStateOf(null)
+        private set
+
+    var reportedCommentPostId: String? by mutableStateOf(null)
+        private set
+
+    var reportedPostId: String? by mutableStateOf(null)
+        private set
+
+    /** 举报页是否打开（帖子或评论二选一）。 */
+    val reportVisible: Boolean
+        get() = reportedPostId != null || reportedComment != null
+
+    fun openCommentReport(postId: String, commentId: String) {
+        val comment = state.post(postId)?.comments?.firstOrNull { it.id == commentId } ?: return
+        reportedCommentPostId = postId
+        reportedComment = comment
+    }
+
+    fun openPostReport(postId: String) {
+        reportedPostId = postId
+    }
+
+    fun closeReport() {
+        reportedComment = null
+        reportedCommentPostId = null
+        reportedPostId = null
+    }
+
+    fun submitCommentReport(reason: String) {
+        val comment = reportedComment ?: return
+        closeReport()
+        notify("已提交对「${comment.authorName}」评论的举报：$reason")
+    }
+
+    fun submitPostReport(reason: String) {
+        val post = reportedPostId?.let { state.post(it) }
+        closeReport()
+        notify("已提交对《${post?.title ?: "这条内容"}》的举报：$reason")
     }
 
     fun selectHomeTab(tab: HomeTab) {

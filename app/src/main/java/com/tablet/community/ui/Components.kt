@@ -101,13 +101,14 @@ fun InitialAvatar(
     palette: Int,
     size: Dp,
     modifier: Modifier = Modifier,
-    textColor: Color = Color.White
+    textColor: Color = Color.White,
+    square: Boolean = false
 ) {
     val colors = coverPalette(palette)
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(if (square) RoundedCornerShape(size * 0.24f) else CircleShape)
             .background(Brush.linearGradient(listOf(colors[0], colors[1]))),
         contentAlignment = Alignment.Center
     ) {
@@ -237,6 +238,8 @@ fun CoverArt(
 
     Box(modifier = base) {
         Canvas(modifier = Modifier.matchParentSize()) {
+            val frameR = if (cornerRadius.value <= 8f) CornerRadius.Zero else CornerRadius(18f, 18f)
+            val blockR = if (cornerRadius.value <= 8f) CornerRadius.Zero else CornerRadius(8f, 8f)
             val w = size.width
             val h = size.height
             drawCircle(
@@ -254,26 +257,26 @@ fun CoverArt(
                 color = Color.White.copy(alpha = 0.2f),
                 topLeft = Offset(w * 0.6f, h * 0.2f),
                 size = Size(w * 0.31f, h * 0.56f),
-                cornerRadius = CornerRadius(18f, 18f),
+                cornerRadius = frameR,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f)
             )
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.12f),
                 topLeft = Offset(w * 0.64f, h * 0.28f),
                 size = Size(w * 0.1f, h * 0.3f),
-                cornerRadius = CornerRadius(8f, 8f)
+                cornerRadius = blockR
             )
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.18f),
                 topLeft = Offset(w * 0.76f, h * 0.28f),
                 size = Size(w * 0.11f, h * 0.12f),
-                cornerRadius = CornerRadius(8f, 8f)
+                cornerRadius = blockR
             )
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.18f),
                 topLeft = Offset(w * 0.76f, h * 0.44f),
                 size = Size(w * 0.11f, h * 0.24f),
-                cornerRadius = CornerRadius(8f, 8f)
+                cornerRadius = blockR
             )
         }
         // 底部暗角，保证浅色渐变上的文字可读。

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.tablet.community.BuildConfig
 import com.tablet.community.CommunityViewModel
 import com.tablet.community.core.AppDestination
+import com.tablet.community.core.HomeTab
 
 /**
  * 平板横屏根布局：内容区占满全宽，底部固定白色导航栏。
@@ -74,7 +75,12 @@ fun CommunityApp(vm: CommunityViewModel) {
                     )
                 }
             }
-            HomeBottomBar(vm)
+            // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留集市 / 消息 / 我。
+            HomeBottomBar(
+                vm = vm,
+                communityMode = vm.destination == AppDestination.HOME &&
+                    vm.homeTab == HomeTab.COMMUNITY
+            )
         }
 
         SnackbarHost(
@@ -92,7 +98,17 @@ fun CommunityApp(vm: CommunityViewModel) {
             )
         }
 
-        DetailDialog(vm)
+        DetailOverlay(vm)
+
+        // 社区页：从详情页的社区卡片进入，铺满整屏
+        if (vm.openedCommunityId != null) {
+            CommunityPage(vm)
+        }
+
+        // 举报页：帖子或评论，铺满整屏并盖在最上层
+        if (vm.reportVisible) {
+            ReportPage(vm)
+        }
     }
 }
 
@@ -122,7 +138,7 @@ private fun EmptySection(footer: String? = null) {
  * 四个文字入口不配图标，按等宽五等分排布。
  */
 @Composable
-private fun HomeBottomBar(vm: CommunityViewModel) {
+private fun HomeBottomBar(vm: CommunityViewModel, communityMode: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -135,37 +151,41 @@ private fun HomeBottomBar(vm: CommunityViewModel) {
                 .height(50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BottomTextItem(
-                label = "首页",
-                selected = vm.destination == AppDestination.HOME,
-                onClick = { vm.navigateTo(AppDestination.HOME) }
-            )
+            if (!communityMode) {
+                BottomTextItem(
+                    label = "首页",
+                    selected = vm.destination == AppDestination.HOME,
+                    onClick = { vm.navigateTo(AppDestination.HOME) }
+                )
+            }
             BottomTextItem(
                 label = "集市",
                 selected = vm.destination == AppDestination.MARKET,
                 onClick = { vm.navigateTo(AppDestination.MARKET) }
             )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
-            ) {
+            if (!communityMode) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF3B30))
-                        .noRippleClickable { vm.startCompose() },
+                        .weight(1f)
+                        .fillMaxHeight(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "+",
-                        color = Color.White,
-                        fontSize = 25.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFF3B30))
+                            .noRippleClickable { vm.startCompose() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+",
+                            color = Color.White,
+                            fontSize = 25.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
             BottomTextItem(

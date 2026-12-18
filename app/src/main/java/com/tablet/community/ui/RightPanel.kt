@@ -1,9 +1,14 @@
 package com.tablet.community.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,23 +16,33 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircle
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
@@ -38,11 +53,17 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Reply
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SentimentDissatisfied
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,11 +76,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -72,37 +100,25 @@ import com.tablet.community.core.DetailTarget
 import com.tablet.community.core.ME_ID
 import com.tablet.community.core.PaymentReadiness
 import com.tablet.community.core.Post
+import com.tablet.community.core.PostMedia
 import com.tablet.community.core.PostKind
 import com.tablet.community.core.TargetType
 
 val PanelBg = Color(0xFFFBFAF7)
 
 /**
- * 首页 / 集市卡片详情弹层：点击卡片后打开，顶部关闭按钮返回原列表。
- * 不再占用右侧常驻栏，底部导航保持可见。
+ * 详情页：铺满整屏的独立页面（非弹窗卡片），左上角返回列表。
  */
 @Composable
-fun DetailDialog(vm: CommunityViewModel) {
+fun DetailOverlay(vm: CommunityViewModel) {
     val target = vm.selectedDetail ?: return
-    Dialog(
-        onDismissRequest = vm::closeDetail,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth(0.88f)
-                .fillMaxHeight(0.9f),
-            shape = RoundedCornerShape(24.dp),
-            color = PanelBg,
-            shadowElevation = 24.dp
-        ) {
-            key(target.type, target.id) {
-                when (target.type) {
-                    TargetType.POST -> PostDetailPanel(vm, target.id)
-                    TargetType.RESOURCE -> ResourceDetailPanel(vm, target.id)
-                    TargetType.BOUNTY -> BountyDetailPanel(vm, target.id)
-                }
+    BackHandler { vm.closeDetail() }
+    Surface(modifier = Modifier.fillMaxSize(), color = PanelBg) {
+        key(target.type, target.id) {
+            when (target.type) {
+                TargetType.POST -> PostDetailPanel(vm, target.id)
+                TargetType.RESOURCE -> ResourceDetailPanel(vm, target.id)
+                TargetType.BOUNTY -> BountyDetailPanel(vm, target.id)
             }
         }
     }
@@ -404,9 +420,35 @@ private fun PanelBullet(title: String, body: String) {
 }
 
 // ---------------------------------------------------------------------------
-// 普通帖子详情
+// 普通帖子详情（参考小红书笔记详情：左大图 + 右详情/评论 + 底部操作栏）
 // ---------------------------------------------------------------------------
 
+
+/** 小米社区风格的小图标：橙色渐变圆角方块 + 白色“米”。 */
+@Composable
+private fun XiaomiCommunityLogo(size: androidx.compose.ui.unit.Dp = 16.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.3f))
+            .background(
+                Brush.linearGradient(listOf(Color(0xFFFF9A4D), Color(0xFFFF5A1F)))
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "米",
+            color = Color.White,
+            fontSize = (size.value * 0.68f).sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+private val ipRegionPool = listOf("山东", "北京", "广东", "浙江", "江苏", "四川", "上海", "湖北")
+
+private fun ipRegionOf(seed: String): String = ipRegionPool[(seed.hashCode() and 0x7FFFFFFF) % ipRegionPool.size]
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     val state = vm.state
@@ -423,377 +465,691 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     }
     val community = state.community(post.communityId)
     val author = state.user(post.authorId)
-    val (kindBg, kindFg) = kindColors(post.kind)
     val isMine = post.authorId == ME_ID
     val following = state.isFollowing(post.authorId)
 
-    PanelScaffold(
-        title = community?.name ?: "帖子详情",
-        onClose = vm::closeDetail
-    ) {
-        // 类型 + 测试标识
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppTag(text = post.kind.label, background = kindBg, foreground = kindFg)
-            if (post.video != null) {
-                Spacer(Modifier.width(6.dp))
-                AppTag(text = "含测试视频", background = BlueSoft, foreground = Blue)
-            }
-            Spacer(Modifier.weight(1f))
-            OriginBadge(isSeed = post.isSeed)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = post.title,
-            color = Ink,
-            fontSize = 20.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(11.dp))
+    var input by remember(post.id) { mutableStateOf("") }
+    var replyTo by remember(post.id) { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
+    val commentFocus = remember { FocusRequester() }
+    val firstMedia = post.media.firstOrNull()
 
-        // 作者行 + 关注
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialAvatar(name = post.authorName, palette = author?.palette ?: 0, size = 38.dp)
-            Spacer(Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = post.authorName,
-                        color = Ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    if (author != null && author.badge.isNotBlank()) {
-                        Spacer(Modifier.width(6.dp))
-                        TestBadge(author.badge, background = CreamDeep, foreground = InkSoft)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${formatRelativeTime(post.createdAt)} · ${formatFullDateTime(post.createdAt)}",
-                    color = InkFaint,
-                    fontSize = 10.5.sp
-                )
-            }
-            if (!isMine) {
-                if (following) {
-                    SecondaryActionButton(
-                        text = "已关注",
-                        onClick = { vm.toggleFollow(post.authorId) },
-                        height = 32.dp,
-                        contentColor = InkSoft,
-                        container = CardWhite
-                    )
-                } else {
-                    PrimaryActionButton(
-                        text = "关注作者",
-                        onClick = { vm.toggleFollow(post.authorId) },
-                        height = 32.dp,
-                        container = Ink
-                    )
-                }
-            } else {
-                AppTag("我发布的 · 本机测试")
-            }
-        }
-        Spacer(Modifier.height(13.dp))
-
-        // 正文
-        Text(
-            text = post.content,
-            color = Ink.copy(alpha = 0.9f),
-            fontSize = 13.5.sp,
-            lineHeight = 23.sp
-        )
-
-        // 测试配图
-        if (post.media.isNotEmpty()) {
-            Spacer(Modifier.height(13.dp))
-            post.media.forEachIndexed { index, media ->
-                if (index > 0) Spacer(Modifier.height(9.dp))
-                CoverArt(
-                    palette = media.palette,
-                    label = media.label,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 176.dp,
-                    cornerRadius = 16.dp,
-                    videoDuration = post.video?.duration,
-                    watermark = if (post.video != null) "测试视频封面占位" else "测试配图 ${index + 1}"
-                )
-            }
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = "配图由应用本地绘制为测试占位，不代表真实照片或视频内容。",
-                color = InkGhost,
-                fontSize = 10.5.sp,
-                lineHeight = 15.sp
-            )
-        }
-
-        // 视频占位
-        val video = post.video
-        if (video != null) {
-            Spacer(Modifier.height(12.dp))
-            VideoHero(video = video, palette = post.media.firstOrNull()?.palette ?: 0, height = 186.dp)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "测试视频 · ${video.title} · 时长 ${video.duration} · 片段占位 ${video.testClipId}",
-                color = InkFaint,
-                fontSize = 11.sp,
-                lineHeight = 16.sp
-            )
-        }
-
-        // 标签
-        if (post.tags.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            FlowTagRow(tags = post.tags)
-        }
-
-        // 关联资源 / 悬赏入口（一般由卡片直接进入独立详情，这里兜底）
-        if (post.kind == PostKind.RESOURCE) {
-            state.resourceByPost(post.id)?.let { resource ->
-                Spacer(Modifier.height(12.dp))
-                PanelLinkCard(
-                    title = "这是一条原创资源帖",
-                    body = "前往原创资源详情查看预览、测试支付与交付内容。",
-                    onClick = { vm.openDetail(DetailTarget(TargetType.RESOURCE, resource.id)) }
-                )
-            }
-        }
-        if (post.kind == PostKind.BOUNTY) {
-            state.bountyByPost(post.id)?.let { bounty ->
-                Spacer(Modifier.height(12.dp))
-                PanelLinkCard(
-                    title = "这是一条吃瓜悬赏帖",
-                    body = "前往悬赏详情查看冻结状态、投稿与采纳结算。",
-                    onClick = { vm.openDetail(DetailTarget(TargetType.BOUNTY, bounty.id)) }
-                )
-            }
-        }
-
-        // 互动栏
-        Spacer(Modifier.height(15.dp))
+    Column(modifier = Modifier.fillMaxSize().background(PanelBg)) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardWhite)
-                .border(1.dp, Line, RoundedCornerShape(16.dp))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .padding(end = 18.dp)
         ) {
-            PanelActionButton(
-                icon = if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                text = if (post.likedByMe) "已赞 ${post.likes}" else "点赞 ${post.likes}",
-                active = post.likedByMe,
-                onClick = { vm.toggleLike(post.id) },
-                modifier = Modifier.weight(1f)
-            )
-            PanelActionButton(
-                icon = if (post.favoritedByMe) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                text = if (post.favoritedByMe) "已收藏 ${post.favorites}" else "收藏 ${post.favorites}",
-                active = post.favoritedByMe,
-                onClick = { vm.toggleFavorite(post.id) },
-                modifier = Modifier.weight(1f)
-            )
-            PanelActionButton(
-                icon = Icons.Rounded.ChatBubbleOutline,
-                text = "评论 ${post.comments.size}",
-                active = false,
-                onClick = {},
-                modifier = Modifier.weight(1f)
-            )
-        }
+            // 左：大图（多图可左右滑动，下方条点指示）
+            BoxWithConstraints(modifier = Modifier.weight(0.40f).fillMaxHeight().background(Color(0xFFF3F3F3))) {
+                val galleries = if (post.media.isEmpty())
+                    listOf(PostMedia(palette = 0, label = post.title))
+                else post.media
+                val showDots = galleries.size > 1
+                val dotsHeight = if (showDots) 24.dp else 0.dp
+                val availWidth = maxWidth - 36.dp
+                // 竖屏拍照 9:16：按可用高度反算宽度，保证整张照片完整显示、不裁切
+                val availHeight = maxHeight - 28.dp - dotsHeight
+                val artHeight = minOf(availWidth * 16f / 9f, availHeight)
+                val artWidth = artHeight * 9f / 16f
+                val pagerState = rememberPagerState(pageCount = { galleries.size })
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(start = 18.dp, end = 18.dp)
+                        .padding(top = 22.dp, bottom = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .width(artWidth)
+                            .height(artHeight),
+                        pageSpacing = 10.dp
+                    ) { page ->
+                        val item = galleries[page]
+                        CoverArt(
+                            palette = item.palette,
+                            label = item.label,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = artHeight,
+                            cornerRadius = 6.dp,
+                            videoDuration = post.video?.duration,
+                            watermark = if (post.video != null) "测试视频封面占位" else "内测配图"
+                        )
+                    }
+                    }
+                    if (showDots) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 30.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(galleries.size) { index ->
+                                val active = pagerState.currentPage == index
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .size(7.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (active) Color(0xFFE23A2E) else Color(0xFFD9D3C9))
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (showDots) "左右滑动查看 ${galleries.size} 张配图 · 应用本地绘制的测试占位" else "配图由应用本地绘制为测试占位，不代表真实照片或视频内容。",
+                        color = InkGhost,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(bottom = 4.dp)
+                    )
+                }
+            }
 
-        // 评论区
-        Spacer(Modifier.height(16.dp))
-        PanelSectionTitle(
-            title = "评论 · ${post.comments.size}",
-            subtitle = "评论、回复与评论点赞实时写入本地；所有评论均为内测测试数据。"
-        )
-        Spacer(Modifier.height(10.dp))
-        PostComments(vm = vm, post = post)
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(Color(0xFFD6D6D6))
+            )
+            Spacer(Modifier.width(26.dp))
+
+            // 右：作者 / 正文 / 标签 / 社区 / 评论 / 操作栏
+            Column(
+                modifier = Modifier
+                    .weight(0.60f)
+                    .fillMaxHeight()
+                    .padding(top = 22.dp, bottom = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)
+                ) {
+                    // 作者行 + 关注
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InitialAvatar(name = post.authorName, palette = author?.palette ?: 0, size = 34.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            text = post.authorName,
+                            color = Ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        if (author != null && author.badge.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = author.badge,
+                                color = InkFaint,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFFF2EFEA))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (isMine) {
+                            AppTag(text = "我发布的", background = Color(0xFFF2EFEA), foreground = InkSoft)
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .border(
+                                        1.dp,
+                                        if (following) Line else Color(0xFFE23A2E),
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable { vm.toggleFollow(post.authorId) }
+                                    .padding(horizontal = 26.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (following) "已关注" else "关注",
+                                    color = if (following) InkSoft else Color(0xFFE23A2E),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.5.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    ThinDivider(color = Line)
+                    Spacer(Modifier.height(14.dp))
+
+                    // 标题 + 更多（举报）
+                    var reportMenu by remember(post.id) { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            text = post.title,
+                            color = Ink,
+                            fontSize = 22.sp,
+                            lineHeight = 31.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .clickable { reportMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "更多",
+                                    tint = InkFaint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = reportMenu,
+                                onDismissRequest = { reportMenu = false },
+                                shape = RoundedCornerShape(8.dp),
+                                containerColor = CardWhite
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("举报", color = Ink, fontSize = 13.sp) },
+                                    onClick = {
+                                        reportMenu = false
+                                        vm.openPostReport(post.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // 正文
+                    Text(
+                        text = post.content,
+                        color = Ink.copy(alpha = 0.9f),
+                        fontSize = 15.sp,
+                        lineHeight = 25.sp
+                    )
+
+                    // 行内话题标签
+                    if (post.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            post.tags.forEach { tag ->
+                                Text(
+                                    text = "#$tag",
+                                    color = Color(0xFF2B5A9E),
+                                    fontSize = 14.3.sp,
+                                    lineHeight = 23.sp
+                                )
+                            }
+                        }
+                    }
+                    // 猜你想搜 + 发布时间/IP（左侧两块） + 右侧社区卡片（与之等高，点击进入社区）
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (post.tags.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFFF2F2F2))
+                                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = InkSoft,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("猜你想搜", color = Color(0xFF6B6257), fontSize = 12.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = post.tags.first(),
+                                        color = Ink,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "发布于 ${formatRelativeTime(post.createdAt)}",
+                                    color = InkFaint,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text("·", color = InkGhost, fontSize = 11.5.sp)
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                        text = "IP：${ipRegionOf(post.id)}",
+                                    color = InkFaint,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Row(
+                            modifier = Modifier
+                                .width(348.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFF2F2F2))
+                                .border(1.dp, Color(0xFFE5E5E5), RoundedCornerShape(8.dp))
+                                .clickable { vm.openCommunity(post.communityId) }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            XiaomiCommunityLogo(size = 48.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = community?.name ?: "社区",
+                                    color = Ink,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = community?.description?.takeIf { it.isNotBlank() }
+                                        ?: "平板上的一切讨论都在这里",
+                                    color = InkFaint,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            Canvas(modifier = Modifier.size(40.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val stroke = 2.dp.toPx()
+                                drawLine(
+                                    color = Color(0xFFE23A2E),
+                                    start = Offset(w * 0.30f, h * 0.22f),
+                                    end = Offset(w * 0.62f, h * 0.5f),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0xFFE23A2E),
+                                    start = Offset(w * 0.62f, h * 0.5f),
+                                    end = Offset(w * 0.30f, h * 0.78f),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+
+                    // 视频信息
+                    val video = post.video
+                    if (video != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "测试视频 · ${video.title} · 时长 ${video.duration} · 片段占位 ${video.testClipId}",
+                            color = InkFaint,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+
+                    // 关联资源 / 悬赏入口
+                    if (post.kind == PostKind.RESOURCE) {
+                        state.resourceByPost(post.id)?.let { resource ->
+                            Spacer(Modifier.height(12.dp))
+                            PanelLinkCard(
+                                title = "这是一条原创资源帖",
+                                body = "前往原创资源详情查看预览、测试支付与交付内容。",
+                                onClick = { vm.openDetail(DetailTarget(TargetType.RESOURCE, resource.id)) }
+                            )
+                        }
+                    }
+                    if (post.kind == PostKind.BOUNTY) {
+                        state.bountyByPost(post.id)?.let { bounty ->
+                            Spacer(Modifier.height(12.dp))
+                            PanelLinkCard(
+                                title = "这是一条吃瓜悬赏帖",
+                                body = "前往悬赏详情查看冻结状态、投稿与采纳结算。",
+                                onClick = { vm.openDetail(DetailTarget(TargetType.BOUNTY, bounty.id)) }
+                            )
+                        }
+                    }
+
+                    // 评论入口：头像 + 输入框
+                    val me = state.user(ME_ID)
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InitialAvatar(
+                            name = me?.name ?: "我",
+                            palette = me?.palette ?: 0,
+                            size = 30.dp
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFF2F2F2))
+                                .clickable { commentFocus.requestFocus() }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = InkFaint,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (replyTo != null) "回复 @$replyTo…" else "写下你的评论…",
+                                color = InkFaint,
+                                fontSize = 12.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(15.dp))
+                    ThinDivider(color = Line)
+                    Spacer(Modifier.height(14.dp))
+
+                    // 评论区
+                    Text(
+                        text = "共 ${post.comments.size} 条评论",
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (post.comments.isEmpty()) {
+                        Text(
+                            text = "还没有评论，来写下第一条内测评论。",
+                            color = InkFaint,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp
+                        )
+                    } else {
+                        var expandedReplies by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
+                        var expandedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
+                        val allComments = post.comments
+                        val topLevel = allComments.filter { it.parentId.isNullOrEmpty() }
+                            .sortedByDescending { it.createdAt }
+                        fun childrenOf(id: String) =
+                            allComments.filter { it.parentId == id }.sortedBy { it.createdAt }
+                        fun startReply(authorName: String) {
+                            replyTo = authorName
+                            if (!input.contains("@$authorName")) {
+                                input = "回复 @$authorName：$input"
+                            }
+                        }
+                        topLevel.forEach { comment ->
+                            CommentRow(
+                                comment = comment,
+                                canReply = comment.authorId != ME_ID,
+                                canLike = true,
+                                onLike = { vm.toggleCommentLike(post.id, comment.id) },
+                                onReply = { startReply(comment.authorName) },
+                                onReport = { vm.openCommentReport(post.id, comment.id) }
+                            )
+                            val replies = childrenOf(comment.id)
+                            if (replies.isNotEmpty()) {
+                                val showAllReplies = expandedComments.contains(comment.id)
+                                val hiddenTotal = (replies.size - 1).coerceAtLeast(0) + replies.sumOf { childrenOf(it.id).size }
+                                val visibleReplies = if (showAllReplies) replies else replies.take(1)
+                                Spacer(Modifier.height(6.dp))
+                                Column(modifier = Modifier.padding(start = 36.dp)) {
+                                    visibleReplies.forEach { reply ->
+                                        ReplyRow(
+                                            comment = reply,
+                                            avatarSize = 22.dp,
+                                            showReplyTo = false,
+                                            onLike = { vm.toggleCommentLike(post.id, reply.id) },
+                                            onReply = { startReply(reply.authorName) },
+                                            onReport = { vm.openCommentReport(post.id, reply.id) }
+                                        )
+                                        val nested = if (showAllReplies) childrenOf(reply.id) else emptyList()
+                                        if (nested.isNotEmpty()) {
+                                            val expanded = expandedReplies.contains(reply.id)
+                                            val visible = if (expanded) nested else nested.take(1)
+                                            Column(modifier = Modifier.padding(start = 30.dp)) {
+                                                visible.forEach { child ->
+                                                    ReplyRow(
+                                                        comment = child,
+                                                        avatarSize = 20.dp,
+                                                        showReplyTo = true,
+                                                        onLike = { vm.toggleCommentLike(post.id, child.id) },
+                                                        onReply = { startReply(child.authorName) },
+                                                        onReport = { vm.openCommentReport(post.id, child.id) }
+                                                    )
+                                                }
+                                                if (!expanded && nested.size > 1) {
+                                                    Text(
+                                                        text = "展开 ${nested.size - 1} 条回复",
+                                                        color = Color(0xFF2B5A9E),
+                                                        fontSize = 12.5.sp,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clickable {
+                                                                expandedReplies = expandedReplies + reply.id
+                                                            }
+                                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                                if (expanded) {
+                                                    Text(
+                                                        text = "收起回复",
+                                                        color = Color(0xFF2B5A9E),
+                                                        fontSize = 12.5.sp,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clickable {
+                                                                expandedReplies = expandedReplies - reply.id
+                                                            }
+                                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (!showAllReplies && hiddenTotal > 0) {
+                                        Text(
+                                            text = "展开 $hiddenTotal 条回复",
+                                            color = Color(0xFF2B5A9E),
+                                            fontSize = 12.5.sp,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { expandedComments = expandedComments + comment.id }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    if (showAllReplies && hiddenTotal > 0) {
+                                        Text(
+                                            text = "收起回复",
+                                            color = Color(0xFF2B5A9E),
+                                            fontSize = 12.5.sp,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { expandedComments = expandedComments - comment.id }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+
+                // 操作栏与评论区之间的分割线
+                ThinDivider(color = Line)
+
+                // 底部操作栏
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFF2F2F2))
+                            .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "写评论",
+                            tint = InkFaint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        BasicTextField(
+                            value = input,
+                            onValueChange = { if (it.length <= 120) input = it },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(commentFocus)
+                                .padding(vertical = 8.dp),
+                            textStyle = TextStyle(fontSize = 13.sp, color = Ink),
+                            cursorBrush = SolidColor(Orange),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (input.isEmpty()) {
+                                        Text(
+                                            text = if (replyTo != null) "回复 @$replyTo…" else "说点什么…",
+                                            color = InkFaint,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                        if (input.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Orange)
+                                    .clickable {
+                                        val result = vm.addComment(post.id, input, replyTo)
+                                        if (result.ok) {
+                                            input = ""
+                                            replyTo = null
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "发送",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    XhsAction(
+                        icon = if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        text = formatCount(post.likes),
+                        active = post.likedByMe,
+                        onClick = { vm.toggleLike(post.id) }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    XhsAction(
+                        icon = if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        text = formatCount(post.favorites),
+                        active = post.favoritedByMe,
+                        onClick = { vm.toggleFavorite(post.id) }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    XhsAction(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        text = formatCount(post.comments.size),
+                        active = false,
+                        onClick = {}
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    XhsAction(
+                        icon = Icons.Rounded.NorthEast,
+                        text = null,
+                        active = false,
+                        onClick = {}
+                    )
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowTagRow(tags: List<String>) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        tags.forEach { tag ->
-            AppTag(text = "#$tag", background = Color(0xFFF3EFE8), foreground = InkSoft)
-        }
-    }
-}
-
-@Composable
-private fun PanelLinkCard(title: String, body: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(OrangeSoft.copy(alpha = 0.7f))
-            .border(1.dp, Orange.copy(alpha = 0.22f), RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = OrangeDeep, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(body, color = InkSoft, fontSize = 11.sp, lineHeight = 16.sp)
-        }
-        Spacer(Modifier.width(6.dp))
-        Text("查看 →", color = OrangeDark, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-fun PanelActionButton(
+private fun XhsAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
+    text: String?,
     active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    activeColor: Color = Orange
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (active) activeColor.copy(alpha = 0.1f) else Color.Transparent)
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = 5.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = text,
-            tint = if (active) activeColor else InkSoft,
-            modifier = Modifier.size(17.dp)
+            tint = if (active) Orange else InkSoft,
+            modifier = Modifier.size(21.dp)
         )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = text,
-            color = if (active) activeColor else InkSoft,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun PostComments(vm: CommunityViewModel, post: Post) {
-    var input by remember(post.id) { mutableStateOf("") }
-    var replyTo by remember(post.id) { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardWhite)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(12.dp)
-    ) {
-        if (replyTo != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(OrangeSoft)
-                    .padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "正在回复 @${replyTo}",
-                    color = OrangeDeep,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { replyTo = null }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text("取消回复", color = OrangeDark, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-        }
-        PanelTextField(
-            value = input,
-            onValueChange = { input = it },
-            hint = if (replyTo != null) "回复 @$replyTo：写下你的内测评论…" else "写下你的评论（2-300 字，本机测试）…",
-            singleLine = false,
-            minLines = 2,
-            maxChars = 300,
-            counter = true
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (text != null) {
+            Spacer(Modifier.width(4.dp))
             Text(
-                text = if (input.trim().length < 2) "至少 2 个字" else "将以「橙子机友」发布并保存到本机",
-                color = InkGhost,
-                fontSize = 10.5.sp,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            PrimaryActionButton(
-                text = if (replyTo != null) "发布回复" else "发布评论",
-                onClick = {
-                    val result = vm.addComment(post.id, input, replyTo)
-                    if (result.ok) {
-                        input = ""
-                        replyTo = null
-                    }
-                },
-                enabled = input.trim().length >= 2,
-                icon = Icons.Rounded.Send,
-                height = 36.dp
-            )
-        }
-
-        if (post.comments.isEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            ThinDivider()
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "还没有评论，来写下第一条内测评论。",
-                color = InkFaint,
+                text = text,
+                color = if (active) Orange else InkSoft,
                 fontSize = 12.sp,
-                lineHeight = 18.sp
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
             )
-        } else {
-            // 最新的评论在前；回复关系通过 replyToAuthor 保留。
-            post.comments.sortedByDescending { it.createdAt }.forEachIndexed { index, comment ->
-                Spacer(Modifier.height(11.dp))
-                ThinDivider()
-                Spacer(Modifier.height(11.dp))
-                CommentRow(
-                    comment = comment,
-                    canReply = comment.authorId != ME_ID,
-                    canLike = true,
-                    onLike = { vm.toggleCommentLike(post.id, comment.id) },
-                    onReply = {
-                        replyTo = comment.authorName
-                        if (!input.contains("@${comment.authorName}")) {
-                            input = "回复 @${comment.authorName}：$input"
-                        }
-                    }
-                )
-            }
         }
     }
 }
+
 
 @Composable
 fun CommentRow(
@@ -801,15 +1157,18 @@ fun CommentRow(
     canReply: Boolean,
     canLike: Boolean,
     onLike: () -> Unit,
-    onReply: () -> Unit
+    onReply: () -> Unit,
+    onReport: () -> Unit = {}
 ) {
     val author = comment.authorId
+    var menuOpen by remember { mutableStateOf(false) }
+    var disliked by remember(comment.id) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             InitialAvatar(
                 name = comment.authorName,
                 palette = if (author == ME_ID) 0 else (author.hashCode() and 0x7FFFFFFF) % 8,
-                size = 28.dp
+                size = 30.dp
             )
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -817,7 +1176,7 @@ fun CommentRow(
                     Text(
                         text = comment.authorName,
                         color = Ink,
-                        fontSize = 12.sp,
+                        fontSize = 13.2.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -829,35 +1188,35 @@ fun CommentRow(
                         TestBadge("内测样本", OrangeSoft, OrangeDeep)
                     }
                 }
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    text = formatRelativeTime(comment.createdAt) +
-                        if (comment.replyToAuthor != null) " · 回复 @${comment.replyToAuthor}" else "",
-                    color = InkFaint,
-                    fontSize = 10.sp,
-                    maxLines = 1
-                )
+                Spacer(Modifier.height(2.dp))
             }
-            if (canLike) {
-                Row(
+            Box {
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onLike)
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .clickable { menuOpen = true },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ThumbUp,
-                        contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
-                        tint = if (comment.likedByMe) Orange else InkFaint,
-                        modifier = Modifier.size(14.dp)
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "更多",
+                        tint = InkFaint,
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = comment.likes.toString(),
-                        color = if (comment.likedByMe) Orange else InkFaint,
-                        fontSize = 11.sp,
-                        fontWeight = if (comment.likedByMe) FontWeight.SemiBold else FontWeight.Medium
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(8.dp),
+                    containerColor = CardWhite
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("举报评论", color = Ink, fontSize = 13.sp) },
+                        onClick = {
+                            menuOpen = false
+                            onReport()
+                        }
                     )
                 }
             }
@@ -866,23 +1225,220 @@ fun CommentRow(
         Text(
             text = comment.content,
             color = Ink.copy(alpha = 0.88f),
-            fontSize = 12.5.sp,
-            lineHeight = 20.sp,
+            fontSize = 13.8.sp,
+            lineHeight = 22.sp,
             modifier = Modifier.padding(start = 36.dp)
         )
-        if (canReply) {
-            Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 36.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${formatRelativeTime(comment.createdAt)} · ${ipRegionOf(comment.id)}",
+                color = InkFaint,
+                fontSize = 11.5.sp,
+                maxLines = 1
+            )
+            if (canReply) {
+                Spacer(Modifier.width(12.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onReply)
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("回复", color = InkFaint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (canLike) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onLike)
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (comment.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
+                        tint = if (comment.likedByMe) Orange else InkFaint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = comment.likes.toString(),
+                        color = if (comment.likedByMe) Orange else InkFaint,
+                        fontSize = 12.sp,
+                        fontWeight = if (comment.likedByMe) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Row(
                 modifier = Modifier
-                    .padding(start = 30.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onReply)
+                    .clickable { disliked = !disliked }
                     .padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Reply, contentDescription = null, tint = InkFaint, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("回复", color = InkFaint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Icon(
+                    imageVector = Icons.Rounded.SentimentDissatisfied,
+                    contentDescription = "不高兴",
+                    tint = if (disliked) Orange else InkFaint,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 二级 / 三级回复：时间在内容下方，三级回复在内容前带 @回复人
+// ---------------------------------------------------------------------------
+@Composable
+private fun ReplyRow(
+    comment: Comment,
+    avatarSize: Dp,
+    showReplyTo: Boolean,
+    onLike: () -> Unit,
+    onReply: () -> Unit,
+    onReport: () -> Unit
+) {
+    val author = comment.authorId
+    var menuOpen by remember { mutableStateOf(false) }
+    var disliked by remember(comment.id) { mutableStateOf(false) }
+    val isThird = showReplyTo && comment.replyToAuthor != null
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            InitialAvatar(
+                name = comment.authorName,
+                palette = if (author == ME_ID) 0 else (author.hashCode() and 0x7FFFFFFF) % 8,
+                size = avatarSize
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = comment.authorName,
+                    color = Ink,
+                    fontSize = 12.8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (isThird) {
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFF2B5A9E))) {
+                                append("@${comment.replyToAuthor}：")
+                            }
+                            append(comment.content)
+                        }
+                    } else {
+                        buildAnnotatedString { append(comment.content) }
+                    },
+                    color = Ink.copy(alpha = 0.88f),
+                    fontSize = 13.5.sp,
+                    lineHeight = 21.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${formatRelativeTime(comment.createdAt)} · ${ipRegionOf(comment.id)}",
+                        color = InkFaint,
+                        fontSize = 11.5.sp,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onReply)
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("回复", color = InkFaint, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onLike)
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (comment.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
+                                tint = if (comment.likedByMe) Orange else InkFaint,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = comment.likes.toString(),
+                                color = if (comment.likedByMe) Orange else InkFaint,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (comment.likedByMe) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { disliked = !disliked }
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SentimentDissatisfied,
+                                contentDescription = "不高兴",
+                                tint = if (disliked) Orange else InkFaint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { menuOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "更多",
+                        tint = InkGhost,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(8.dp),
+                    containerColor = CardWhite
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("举报评论", color = Ink, fontSize = 13.sp) },
+                        onClick = {
+                            menuOpen = false
+                            onReport()
+                        }
+                    )
+                }
             }
         }
     }
@@ -1289,7 +1845,7 @@ private fun CaseSlotRow(title: String, body: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFFF8F6F2))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -1316,5 +1872,27 @@ private fun ExclusionRow(title: String, body: String) {
         Spacer(Modifier.width(7.dp))
         Text(title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(92.dp))
         Text(body, color = InkSoft, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun PanelLinkCard(title: String, body: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .background(OrangeSoft.copy(alpha = 0.7f))
+            .border(1.dp, Orange.copy(alpha = 0.22f), RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = OrangeDeep, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(body, color = InkSoft, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+        Spacer(Modifier.width(6.dp))
+        Text("查看 →", color = OrangeDark, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

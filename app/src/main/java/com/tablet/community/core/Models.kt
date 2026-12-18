@@ -24,7 +24,8 @@ enum class PostKind(val label: String) {
 enum class HomeTab(val label: String) {
     FOLLOW("关注"),
     DISCOVER("发现"),
-    VIDEO("视频")
+    COMMUNITY("社区"),
+    QA("问答")
 }
 
 enum class DiscoverTab(val label: String) {
@@ -130,6 +131,7 @@ data class Comment(
     val likes: Int = 0,
     val likedByMe: Boolean = false,
     val replyToAuthor: String? = null,
+    val parentId: String? = null,
     val isTestData: Boolean = true
 )
 

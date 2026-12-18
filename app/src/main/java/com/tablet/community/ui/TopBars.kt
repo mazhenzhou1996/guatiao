@@ -137,6 +137,15 @@ fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
                 .padding(horizontal = 28.dp)
         ) {
             val searchWidth: Dp = if (maxWidth < 860.dp) 220.dp else 280.dp
+            if (vm.homeTab == HomeTab.COMMUNITY) {
+                Text(
+                    text = "社区关注",
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+            }
             Row(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -177,12 +186,14 @@ fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
             )
         }
 
-        // 细线隔开顶栏与二级标签。
-        ThinDivider(color = Color(0xFFEFEDE8))
+        // 细线隔开顶栏与二级标签（社区频道不需要这条灰线）。
+        if (vm.homeTab != HomeTab.COMMUNITY) {
+            ThinDivider(color = Color(0xFFEFEDE8))
+        }
 
         // 二级标签：推荐 / 热点 / 吃瓜 / 资源，靠左排列；列表上滑后整行收起。
         AnimatedVisibility(
-            visible = showSubtabs,
+            visible = showSubtabs && vm.homeTab == HomeTab.DISCOVER,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {

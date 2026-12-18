@@ -169,6 +169,56 @@ object SeedData {
                         likes = 12
                     ),
                     Comment(
+                        id = "r_1001_1a",
+                        authorId = "u_azhao",
+                        authorName = "阿照不加糖",
+                        content = "同感，我把中栏再放宽一点，边看 PDF 边记笔记更顺。",
+                        createdAt = now - 80 * MINUTE,
+                        likes = 5,
+                        replyToAuthor = "莫莫的效率桌",
+                        parentId = "c_1001_1"
+                    ),
+                    Comment(
+                        id = "r_1001_1a_1",
+                        authorId = "u_momo",
+                        authorName = "莫莫的效率桌",
+                        content = "中栏放宽之后浏览器会不会挤？我一般留 1:1。",
+                        createdAt = now - 66 * MINUTE,
+                        likes = 2,
+                        replyToAuthor = "阿照不加糖",
+                        parentId = "r_1001_1a"
+                    ),
+                    Comment(
+                        id = "r_1001_1a_2",
+                        authorId = "u_xiayu",
+                        authorName = "夏木同学",
+                        content = "我试过 1.2 比 1，横屏看文档也不挤。",
+                        createdAt = now - 52 * MINUTE,
+                        likes = 1,
+                        replyToAuthor = "阿照不加糖",
+                        parentId = "r_1001_1a"
+                    ),
+                    Comment(
+                        id = "r_1001_1a_3",
+                        authorId = "u_xiaoyu",
+                        authorName = "小宇不吃香菜",
+                        content = "收藏了，回去照着调一版。",
+                        createdAt = now - 34 * MINUTE,
+                        likes = 3,
+                        replyToAuthor = "阿照不加糖",
+                        parentId = "r_1001_1a"
+                    ),
+                    Comment(
+                        id = "r_1001_1b",
+                        authorId = "u_lin",
+                        authorName = "林檎同学",
+                        content = "平板上左侧放日程确实好用，抬眼看一眼就够。",
+                        createdAt = now - 45 * MINUTE,
+                        likes = 4,
+                        replyToAuthor = "莫莫的效率桌",
+                        parentId = "c_1001_1"
+                    ),
+                    Comment(
                         id = "c_1001_2",
                         authorId = "u_lin",
                         authorName = "林檎同学",
@@ -534,6 +584,111 @@ object SeedData {
                 refId = "r_3005"
             )
         )
+
+        // 为每个社区补充一批内测样本帖，保证社区内列表有足够内容浏览与滚动。
+        run {
+            val authors = listOf(
+                "u_lin" to "林檎同学",
+                "u_azhao" to "阿照不加糖",
+                "u_momo" to "莫莫的效率桌",
+                "u_xia" to "夏木同学",
+                "u_keke" to "可可写代码"
+            )
+            val commentAuthors = listOf(
+                "u_lin" to "林檎同学",
+                "u_xia" to "夏木同学",
+                "u_keke" to "可可写代码",
+                "u_azhao" to "阿照不加糖"
+            )
+            val topics = listOf(
+                Triple("横屏办公的第一周：我的分屏摆放顺序", "把窗口按「资料—编辑器—输出」从左到右摆，眼睛走位最省力。分享一下我的尺寸比例和窗口宽度设置。", listOf("分屏", "办公")),
+                Triple("手写笔记延迟实测：三款应用对比", "同一段两百字，在三款应用里各抄一遍，延迟差异比想象中明显。结论和测试条件都写在正文里。", listOf("手写", "实测")),
+                Triple("平板上的日程模板：一页看完一周", "左边放本周重点，右边一周七天时间轴，底部留复盘区。用了一个月，节奏清楚很多。", listOf("模板", "日程")),
+                Triple("夜间阅读的色温设置，眼睛舒服很多", "把色温往暖调推一点，亮度跟着环境光走，晚上连续看两小时基本不酸。", listOf("护眼", "设置")),
+                Triple("外接键盘的快捷键，我常用的八个", "截图、切应用、分屏、搜索这几个几乎每天都在用，整理成一张速查表放在桌面上。", listOf("快捷键", "效率")),
+                Triple("把平板当副屏用，桌面清爽了一个月", "主屏只放当前任务，参考资料全部挪到平板上，来回切窗口的次数少了一半。", listOf("副屏", "工作流")),
+                Triple("周末整理相册：三个月素材一次清完", "按拍摄地点分组，先删重复，再挑九张做月度小结，比想象中快很多。", listOf("相册", "整理")),
+                Triple("询问：有没有更顺手的截图标注方式", "现在的流程是截图、打开编辑器、手动画箭头，有点绕。大家平时都怎么标注的？", listOf("提问", "截图")),
+                Triple("一套极简待办法：每天只留三件事", "每天只写三件必须完成的事，其余都放收集箱。坚持两周，完成率反而更高。", listOf("待办", "方法")),
+                Triple("横屏看文档比竖屏舒服，说说排版细节", "双栏阅读时把行宽控制在四十字左右，眼神回扫的距离最短。", listOf("阅读", "排版")),
+                Triple("常用模板做成一套，随取随用", "会议记录、周报、复盘三套模板，结构固定，填内容很快，也不用每次从空白开始。", listOf("模板", "整理")),
+                Triple("分享一个安静的专注时段设置", "关掉所有通知，只留计时器和白噪音，一次四十五分钟，中间不碰别的应用。", listOf("专注", "习惯"))
+            )
+            val replyTexts = listOf(
+                "这个思路不错，我也试试看。",
+                "细节能再展开说说吗？尤其是参数部分。",
+                "跟着做了一遍，确实省时间。",
+                "收藏了，周末照着配一下。"
+            )
+            val questions = listOf(
+                "询问：分屏记笔记时，手写延迟怎么降到最低？" to "一边看讲义一边手写，分屏之后总感觉笔迹比全屏慢半拍，有没有实际测过的参数可以抄作业？",
+                "询问：预算三百内，平板键盘选原装还是第三方？" to "平时主要写课程论文和整理笔记，偶尔要带回图书馆，更看重手感还是便携？",
+                "询问：有没有更顺手的截图标注方式？" to "现在的流程是截图、打开编辑器、手动画箭头，有点绕。大家平时都怎么标注的？",
+                "询问：长时间看文档，字体和行距怎么设更舒服？" to "连续看两小时眼睛会酸，想问问大家字号、行距和页边距都用什么值。",
+                "询问：平板上的文件管理，大家都怎么归类？" to "资料、截图、临时文件越来越多，想整理一套能长期维持的目录结构。",
+                "询问：手写笔的电量消耗快，是正常现象吗？" to "每天写两小时左右，差不多两三天就要充电，感觉比预期快，想对比一下。",
+                "询问：横屏看 PDF 双页显示字太小，怎么解决？" to "专业书大多是双栏排版，双页显示可读性差，单页又要频繁翻页。",
+                "询问：多设备之间同步笔记，用哪个方案最稳？" to "平板写、手机看、偶尔电脑改，希望同步延迟低、冲突少。",
+                "询问：外接显示器后窗口位置总被打乱，有解吗？" to "每次插拔显示器，窗口都回到左上角，重新排一遍很烦。",
+                "询问：平板支架选可调节角度还是固定角度？" to "主要用来写字和看视频，可调节的会不会用久了松动？"
+            )
+            communities.forEachIndexed { ci, community ->
+                topics.forEachIndexed { k, topic ->
+                    var (postTitle, postContent, postTags) = topic
+                    val author = authors[(ci + k) % authors.size]
+                    val kind = when {
+                        k == 7 -> PostKind.QUESTION
+                        k % 5 == 4 -> PostKind.RESOURCE
+                        else -> PostKind.IMAGE_TEXT
+                    }
+                    if (kind == PostKind.QUESTION) {
+                        val q = questions[(ci * 2 + k) % questions.size]
+                        postTitle = q.first
+                        postContent = q.second
+                    }
+                    val replyCount = when (k % 3) {
+                        0 -> 3
+                        1 -> 1
+                        else -> 0
+                    }
+                    val comments = (0 until replyCount).map { c ->
+                        val ca = commentAuthors[(ci + k + c) % commentAuthors.size]
+                        Comment(
+                            id = "c_extra_${community.id}_${k}_$c",
+                            authorId = ca.first,
+                            authorName = ca.second,
+                            content = replyTexts[(k + c) % replyTexts.size],
+                            createdAt = now - (10 + k * 5 + c) * HOUR,
+                            likes = 2 + c + k % 4
+                        )
+                    }
+                    posts += Post(
+                        id = "p_extra_${community.id}_$k",
+                        kind = kind,
+                        communityId = community.id,
+                        authorId = author.first,
+                        authorName = author.second,
+                        title = postTitle,
+                        content = postContent,
+                        tags = postTags,
+                        createdAt = now - (6 + k * 7) * HOUR,
+                        media = if (kind == PostKind.IMAGE_TEXT && k % 2 == 0) {
+                            listOf(
+                                PostMedia(
+                                    palette = (k % 8) + 1,
+                                    label = "内测配图 · ${community.name}"
+                                )
+                            )
+                        } else {
+                            emptyList()
+                        },
+                        likes = 6 + k * 3 + ci,
+                        favorites = 2 + k,
+                        comments = comments
+                    )
+                }
+            }
+        }
 
         val bounties = listOf(
             Bounty(
@@ -951,7 +1106,7 @@ object SeedData {
             ledger = ledger,
             messages = messages,
             followedUserIds = setOf("u_lin", "u_azhao", "u_momo"),
-            joinedCommunityIds = setOf("c_pad", "c_photo", "c_gossip"),
+            joinedCommunityIds = setOf("c_pad", "c_photo", "c_gossip", "c_code", "c_efficiency"),
             nextSeq = 2000L,
             isTestData = true
         )
