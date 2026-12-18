@@ -199,6 +199,52 @@
     }
   ];
 
+  // 为每个社区补充内测样本帖，保证社区内列表可以滚动浏览
+  (function seedCommunityPosts() {
+    var topics = [
+      ['横屏办公的第一周：我的分屏摆放顺序', '把窗口按「资料—编辑器—输出」从左到右摆，眼睛走位最省力，分享一下我的尺寸比例。', ['分屏', '办公']],
+      ['手写笔记延迟实测：三款应用对比', '同一段两百字，在三款应用里各抄一遍，延迟差异比想象中明显。', ['手写', '实测']],
+      ['平板上的日程模板：一页看完一周', '左边放本周重点，右边一周七天时间轴，底部留复盘区。', ['模板', '日程']],
+      ['夜间阅读的色温设置，眼睛舒服很多', '把色温往暖调推一点，亮度跟着环境光走，晚上连续看两小时基本不酸。', ['护眼', '设置']],
+      ['外接键盘的快捷键，我常用的八个', '截图、切应用、分屏、搜索这几个几乎每天都在用，整理成一张速查表。', ['快捷键', '效率']],
+      ['把平板当副屏用，桌面清爽了一个月', '主屏只放当前任务，参考资料全部挪到平板上，来回切窗口的次数少了一半。', ['副屏', '工作流']],
+      ['周末整理相册：三个月素材一次清完', '按拍摄地点分组，先删重复，再挑九张做月度小结，比想象中快很多。', ['相册', '整理']],
+      ['询问：有没有更顺手的截图标注方式', '现在的流程是截图、打开编辑器、手动画箭头，有点绕。大家平时都怎么标注的？', ['提问', '截图']],
+      ['一套极简待办法：每天只留三件事', '每天只写三件必须完成的事，其余都放收集箱。坚持两周，完成率反而更高。', ['待办', '方法']],
+      ['横屏看文档比竖屏舒服，说说排版细节', '双栏阅读时把行宽控制在四十字左右，眼神回扫的距离最短。', ['阅读', '排版']],
+      ['常用模板做成一套，随取随用', '会议记录、周报、复盘三套模板，结构固定，填内容很快。', ['模板', '整理']],
+      ['分享一个安静的专注时段设置', '关掉所有通知，只留计时器和白噪音，一次四十五分钟。', ['专注', '习惯']]
+    ];
+    var authorIds = ['u_lin', 'u_azhao', 'u_momo', 'u_xia', 'u_keke'];
+    ['c_pad', 'c_photo', 'c_efficiency', 'c_gossip', 'c_code'].forEach(function (cid, ci) {
+      for (var k = 0; k < 12; k++) {
+        var t = topics[(ci * 3 + k) % topics.length];
+        var kind = (k === 5 + ci % 3) ? 'QUESTION' : (k % 6 === 3 ? 'RESOURCE' : 'IMAGE_TEXT');
+        var post = {
+          id: 'p_x_' + cid + '_' + k,
+          kind: kind,
+          communityId: cid,
+          authorId: authorIds[(ci + k) % authorIds.length],
+          title: t[0],
+          content: t[1],
+          tags: t[2],
+          ageMinutes: 1440 + (ci * 12 + k) * 120,
+          palette: k % 8,
+          mediaLabel: '内测配图',
+          likes: 6 + k * 3 + ci,
+          favorites: 2 + k,
+          comments: []
+        };
+        if (kind === 'RESOURCE') {
+          post.price = 0;
+          post.category = '内测资源';
+          post.version = 'v1.0';
+        }
+        POSTS.push(post);
+      }
+    });
+  })();
+
   POSTS.forEach(function (p) {
     var a = AUTHORS[p.authorId];
     p.authorName = a.name;
@@ -212,7 +258,8 @@
   var HOME_TABS = [
     { id: 'FOLLOW', label: '关注' },
     { id: 'DISCOVER', label: '发现' },
-    { id: 'VIDEO', label: '视频' }
+    { id: 'COMMUNITY', label: '社区' },
+    { id: 'QA', label: '问答' }
   ];
 
   var DISCOVER_TABS = [
@@ -234,7 +281,16 @@
     selectedPostId: null,
     liked: {},
     subbarHidden: false,
-    lastFocused: null
+    lastFocused: null,
+    openedCommunity: null,
+    commSearch: '',
+    commQuery: '',
+    leftCommQuery: '',
+    leftGroupQuery: '',
+    commTab: 'posts',
+    carouselStart: 0,
+    joinedGroups: {},
+    following: {}
   };
 
   // -------------------------------------------------------------------------
@@ -509,6 +565,240 @@
   }
 
   // -------------------------------------------------------------------------
+  // 社区频道：左侧关注（社区关注 + 小组关注），右侧社区主页 / 社区内页
+  // -------------------------------------------------------------------------
+
+  var COMMUNITY_META = {
+    c_pad: { name: '小米平板内测圈', palette: 0, members: 1286, desc: '专注小米平板系统体验、配件与横屏应用讨论的内测社群。' },
+    c_photo: { name: '影像创作社', palette: 1, members: 942, desc: '分享平板摄影、修图与短视频创作过程的内测创作社群。' },
+    c_efficiency: { name: '效率研究所', palette: 2, members: 771, desc: '交流笔记、模板、分屏工作流与学习方法的效率社群。' },
+    c_gossip: { name: '吃瓜情报局', palette: 3, members: 1503, desc: '吃瓜悬赏专属社群。发布悬赏需冻结瓜子，采纳投稿后自动结算。' },
+    c_code: { name: '玩机开发组', palette: 5, members: 634, desc: '面向平板开发、脚本与玩机技巧的技术社群。' }
+  };
+
+  var COMMUNITY_ORDER = ['c_pad', 'c_photo', 'c_efficiency', 'c_gossip', 'c_code'];
+
+  var GROUPS = [
+    { id: 'g_pad_chat', name: '小米平板内测圈 · 交流', members: 428, communityId: 'c_pad' },
+    { id: 'g_photo_skill', name: '影像创作社 · 后期', members: 236, communityId: 'c_photo' },
+    { id: 'g_eff_template', name: '效率研究所 · 模板', members: 187, communityId: 'c_efficiency' },
+    { id: 'g_code_script', name: '玩机开发组 · 脚本', members: 92, communityId: 'c_code' }
+  ];
+
+  var carouselTimer = null;
+
+  function commAvatar(name, paletteIndex, cls) {
+    var p = PALETTES[paletteIndex % PALETTES.length];
+    return '<span class="' + cls + '" style="background:' + p[0] + '">' + esc(name.charAt(0)) + '</span>';
+  }
+
+  function communityPosts(id) {
+    return POSTS.filter(function (p) { return p.communityId === id; });
+  }
+
+  function commRowHtml(id) {
+    var m = COMMUNITY_META[id];
+    return '<button class="comm-row" type="button" data-community-open="' + id + '">' +
+      commAvatar(m.name, m.palette, 'comm-avatar') +
+      '<span class="comm-row-text">' +
+        '<span class="comm-row-name">' + esc(m.name) + '</span>' +
+        '<span class="comm-row-sub">' + m.members + ' 位成员</span>' +
+      '</span>' +
+      '</button>';
+  }
+
+  function groupRowHtml(g) {
+    var joined = !!state.joinedGroups[g.id];
+    return '<button class="comm-row group-row" type="button" data-group-open="' + g.id + '">' +
+      commAvatar(g.name, g.name.length, 'comm-avatar sm') +
+      '<span class="comm-row-text">' +
+        '<span class="comm-row-name">' + esc(g.name) + '</span>' +
+        '<span class="comm-row-sub">' + g.members + ' 人' + (joined ? ' · 已加入' : '') + '</span>' +
+      '</span>' +
+      '</button>';
+  }
+
+  function commLeftHtml() {
+    var q1 = state.leftCommQuery.trim().toLowerCase();
+    var q2 = state.leftGroupQuery.trim().toLowerCase();
+    var rows = COMMUNITY_ORDER.filter(function (id) {
+      return !q1 || COMMUNITY_META[id].name.toLowerCase().indexOf(q1) !== -1;
+    }).map(commRowHtml).join('');
+    var groups = GROUPS.filter(function (g) {
+      return !q2 || g.name.toLowerCase().indexOf(q2) !== -1;
+    }).map(groupRowHtml).join('');
+    return '<aside class="comm-left">' +
+      '<div class="comm-search-wrap"><input class="comm-search" id="leftCommSearch" type="text" placeholder="搜索社区" value="' + esc(state.leftCommQuery) + '" autocomplete="off" /></div>' +
+      '<div class="comm-list" id="leftCommList">' + rows + '</div>' +
+      '<div class="comm-hr"></div>' +
+      '<div class="comm-search-wrap"><input class="comm-search" id="leftGroupSearch" type="text" placeholder="搜索小组" value="' + esc(state.leftGroupQuery) + '" autocomplete="off" /></div>' +
+      '<div class="comm-list" id="leftGroupList">' + groups + '</div>' +
+      '</aside>';
+  }
+
+  function recGridHtml() {
+    var q = state.commSearch.trim().toLowerCase();
+    var list = COMMUNITY_ORDER.filter(function (id) {
+      return !q || COMMUNITY_META[id].name.toLowerCase().indexOf(q) !== -1 ||
+        COMMUNITY_META[id].desc.toLowerCase().indexOf(q) !== -1;
+    });
+    var start = list.length ? state.carouselStart % list.length : 0;
+    var cards = [];
+    var count = Math.min(4, list.length);
+    for (var i = 0; i < count; i++) {
+      cards.push(list[(start + i) % list.length]);
+    }
+    return cards.map(function (id) {
+      var m = COMMUNITY_META[id];
+      return '<button class="cc-card" type="button" data-community-open="' + id + '">' +
+        commAvatar(m.name, m.palette, 'cc-card-avatar') +
+        '<span class="cc-card-body">' +
+          '<span class="cc-card-name">' + esc(m.name) + '</span>' +
+          '<span class="cc-card-meta">' + m.members + ' 位成员</span>' +
+          '<span class="cc-card-desc">' + esc(m.desc) + '</span>' +
+        '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function hotListHtml() {
+    return POSTS.slice().sort(function (a, b) {
+      return (b.hotScore - a.hotScore) || (a.ageMinutes - b.ageMinutes);
+    }).slice(0, 6).map(function (p) {
+      var m = COMMUNITY_META[p.communityId];
+      return '<button class="cc-hot-row" type="button" data-post-open="' + p.id + '">' +
+        '<span class="cc-hot-name">' + esc(p.title) + '</span>' +
+        '<span class="cc-hot-meta">' + esc(m ? m.name : '') + ' · 热度 ' + p.hotScore + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function communityHomeHtml() {
+    return '<div class="cc-home">' +
+      '<div class="cc-search-wrap"><input class="cc-search" id="ccSearch" type="text" placeholder="搜索社区" value="' + esc(state.commSearch) + '" autocomplete="off" /></div>' +
+      '<div class="cc-grid" id="ccRecGrid">' + recGridHtml() + '</div>' +
+      '<div class="cc-hot-title">热帖推荐</div>' +
+      '<div class="cc-hot-list">' + hotListHtml() + '</div>' +
+      '</div>';
+  }
+
+  function ciPostsHtml(id) {
+    var q = state.commQuery.trim().toLowerCase();
+    var list = communityPosts(id);
+    if (state.commTab === 'essence') {
+      list = list.slice().sort(function (a, b) {
+        return (b.hotScore - a.hotScore) || (a.ageMinutes - b.ageMinutes);
+      });
+    } else if (state.commTab === 'market') {
+      list = list.filter(function (p) { return p.kind === 'RESOURCE' || p.kind === 'BOUNTY'; });
+    } else {
+      list = list.slice().sort(byNewest);
+    }
+    if (q) {
+      list = list.filter(function (p) {
+        return (p.title + ' ' + p.content).toLowerCase().indexOf(q) !== -1;
+      });
+    }
+    if (!list.length) {
+      return '<div class="ci-empty">这里还没有内容。</div>';
+    }
+    return list.map(function (p) {
+      return '<button class="ci-row" type="button" data-post-open="' + p.id + '">' +
+        '<span class="ci-row-title">' + esc(p.title) + '</span>' +
+        '<span class="ci-row-text">' + esc(p.content.replace(/\s+/g, ' ').slice(0, 60)) + '</span>' +
+        '<span class="ci-row-meta">' +
+          '<span class="ci-mini-avatar" style="background:' + p.authorColor + '">' + esc(p.authorName.charAt(0)) + '</span>' +
+          esc(p.authorName) + '<span class="ci-dot">·</span>' + formatAge(p.ageMinutes) +
+          '<span class="ci-dot">·</span>' + p.comments.length + ' 回复' +
+          '<span class="ci-dot">·</span>赞 ' + p.likes +
+        '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function ciGroupsHtml() {
+    return '<div class="ci-groups">' + GROUPS.map(function (g) {
+      var joined = !!state.joinedGroups[g.id];
+      return '<div class="ci-group">' +
+        commAvatar(g.name, g.name.length, 'comm-avatar sm') +
+        '<span class="ci-group-text"><span class="ci-group-name">' + esc(g.name) + '</span>' +
+        '<span class="ci-group-sub">' + g.members + ' 人 · 小组</span></span>' +
+        '<button class="ci-group-btn' + (joined ? ' joined' : '') + '" type="button" data-group-join="' + g.id + '">' + (joined ? '已加入' : '加入') + '</button>' +
+        '</div>';
+    }).join('') + '</div>';
+  }
+
+  function communityInnerHtml(id) {
+    var m = COMMUNITY_META[id];
+    var posts = communityPosts(id);
+    var joined = !!state.following[id];
+    var tabs = [
+      { id: 'essence', label: '精华' },
+      { id: 'posts', label: '帖子' },
+      { id: 'market', label: '集市' },
+      { id: 'groups', label: '小组' }
+    ].map(function (t) {
+      return '<button class="ci-tab' + (state.commTab === t.id ? ' selected' : '') + '" type="button" data-comm-tab="' + t.id + '">' + t.label + '</button>';
+    }).join('');
+    var body = state.commTab === 'groups' ? ciGroupsHtml() : ciPostsHtml(id);
+    return '<div class="ci-page">' +
+      '<div class="ci-head">' +
+        commAvatar(m.name, m.palette, 'ci-logo') +
+        '<span class="ci-head-text">' +
+          '<span class="ci-name">' + esc(m.name) + '</span>' +
+          '<span class="ci-sub">' + m.members + ' 位成员 · ' + posts.length + ' 条内容</span>' +
+        '</span>' +
+        '<button class="ci-follow' + (joined ? ' joined' : '') + '" type="button" data-community-follow="' + id + '">' + (joined ? '已关注' : '关注') + '</button>' +
+        '<button class="ci-post-btn" type="button" data-community-publish="' + id + '">发帖</button>' +
+      '</div>' +
+      '<div class="ci-desc-row">' +
+        '<div class="ci-desc">' + esc(m.desc) + '</div>' +
+        '<input class="ci-search" id="ciSearch" type="text" placeholder="搜索本社区帖子" value="' + esc(state.commQuery) + '" autocomplete="off" />' +
+      '</div>' +
+      '<div class="ci-tabs">' + tabs + '</div>' +
+      '<div class="ci-body">' + body + '</div>' +
+      '</div>';
+  }
+
+  function communityHtml() {
+    var right = state.openedCommunity ? communityInnerHtml(state.openedCommunity) : communityHomeHtml();
+    return '<div class="comm-layout">' + commLeftHtml() +
+      '<section class="comm-right" id="commRight">' + right + '</section>' +
+      '</div>';
+  }
+
+  function qaHtml() {
+    return '<div class="qa-blank">' +
+      '<svg class="qa-block-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+        '<path d="M5.6 5.6 18.4 18.4" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+      '</svg>' +
+      '<div class="qa-blank-text">暂未开放</div>' +
+      '</div>';
+  }
+
+  function startCarousel() {
+    stopCarousel();
+    if (state.commSearch.trim() || state.openedCommunity) return;
+    carouselTimer = window.setInterval(function () {
+      if (state.homeTab !== 'COMMUNITY' || state.openedCommunity || state.commSearch.trim()) {
+        stopCarousel();
+        return;
+      }
+      state.carouselStart += 4;
+      var grid = document.getElementById('ccRecGrid');
+      if (grid) grid.innerHTML = recGridHtml();
+    }, 9000);
+  }
+
+  function stopCarousel() {
+    if (carouselTimer) {
+      window.clearInterval(carouselTimer);
+      carouselTimer = null;
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // 数据筛选
   // -------------------------------------------------------------------------
 
@@ -618,9 +908,26 @@
   }
 
   function renderFeed() {
+    feedEl.classList.remove('feed-community');
+    feedEl.classList.remove('feed-full');
+    contentEl.classList.remove('content-fixed');
+    if (!state.query.trim() && state.homeTab === 'COMMUNITY') {
+      stopCarousel();
+      feedEl.classList.add('feed-community');
+      contentEl.classList.add('content-fixed');
+      feedEl.innerHTML = communityHtml();
+      startCarousel();
+      return;
+    }
+    stopCarousel();
+    if (!state.query.trim() && state.homeTab === 'QA') {
+      feedEl.classList.add('feed-full');
+      feedEl.innerHTML = qaHtml();
+      return;
+    }
     var posts = visiblePosts();
     if (posts.length === 0) {
-      var kind = state.query.trim() ? 'search' : (state.homeTab === 'VIDEO' ? 'video' : 'empty');
+      var kind = state.query.trim() ? 'search' : 'empty';
       feedEl.innerHTML = emptyState(kind, state.query.trim());
       return;
     }
@@ -635,6 +942,7 @@
     if (onHome) {
       renderFeed();
     } else {
+      stopCarousel();
       feedEl.innerHTML = '';
       blankPageEl.innerHTML = '';
     }
@@ -658,6 +966,7 @@
     renderHomeTabs();
     renderSubTabs();
     syncSearchUi();
+    subbarEl.hidden = state.homeTab !== 'DISCOVER';
     renderDestination();
   }
 
@@ -901,6 +1210,10 @@
     state.destination = 'HOME';
     state.homeTab = btn.getAttribute('data-home-tab');
     state.query = '';
+    state.openedCommunity = null;
+    state.commSearch = '';
+    state.commQuery = '';
+    state.commTab = 'posts';
     syncSearchUi();
     resetScroll();
     renderAll();
@@ -958,6 +1271,62 @@
   });
 
   feedEl.addEventListener('click', function (e) {
+    var openBtn = e.target.closest('[data-community-open]');
+    if (openBtn) {
+      state.openedCommunity = openBtn.getAttribute('data-community-open');
+      state.commQuery = '';
+      state.commTab = 'posts';
+      stopCarousel();
+      renderFeed();
+      var right = document.getElementById('commRight');
+      if (right) right.scrollTop = 0;
+      return;
+    }
+    var tabBtn = e.target.closest('[data-comm-tab]');
+    if (tabBtn) {
+      state.commTab = tabBtn.getAttribute('data-comm-tab');
+      renderFeed();
+      return;
+    }
+    var followBtn = e.target.closest('[data-community-follow]');
+    if (followBtn) {
+      var cid = followBtn.getAttribute('data-community-follow');
+      state.following[cid] = !state.following[cid];
+      renderFeed();
+      return;
+    }
+    var joinBtn = e.target.closest('[data-group-join]');
+    if (joinBtn) {
+      var gid = joinBtn.getAttribute('data-group-join');
+      state.joinedGroups[gid] = !state.joinedGroups[gid];
+      renderFeed();
+      return;
+    }
+    var pubBtn = e.target.closest('[data-community-publish]');
+    if (pubBtn) {
+      state.destination = 'PUBLISH';
+      renderDestination();
+      return;
+    }
+    var groupRow = e.target.closest('[data-group-open]');
+    if (groupRow) {
+      var g = GROUPS.filter(function (item) {
+        return item.id === groupRow.getAttribute('data-group-open');
+      })[0];
+      if (g) {
+        state.commTab = 'groups';
+        state.commQuery = '';
+        state.openedCommunity = g.communityId;
+        stopCarousel();
+        renderFeed();
+      }
+      return;
+    }
+    var postBtn = e.target.closest('[data-post-open]');
+    if (postBtn) {
+      openDetail(postBtn.getAttribute('data-post-open'));
+      return;
+    }
     var likeBtn = e.target.closest('[data-like]');
     if (likeBtn) {
       e.stopPropagation();
@@ -966,6 +1335,45 @@
     }
     var card = e.target.closest('.card');
     if (card) openDetail(card.getAttribute('data-id'));
+  });
+
+  feedEl.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el.id === 'leftCommSearch') {
+      state.leftCommQuery = el.value;
+      var list = document.getElementById('leftCommList');
+      var q = el.value.trim().toLowerCase();
+      if (list) {
+        list.innerHTML = COMMUNITY_ORDER.filter(function (id) {
+          return !q || COMMUNITY_META[id].name.toLowerCase().indexOf(q) !== -1;
+        }).map(commRowHtml).join('');
+      }
+      return;
+    }
+    if (el.id === 'leftGroupSearch') {
+      state.leftGroupQuery = el.value;
+      var glist = document.getElementById('leftGroupList');
+      var gq = el.value.trim().toLowerCase();
+      if (glist) {
+        glist.innerHTML = GROUPS.filter(function (g) {
+          return !gq || g.name.toLowerCase().indexOf(gq) !== -1;
+        }).map(groupRowHtml).join('');
+      }
+      return;
+    }
+    if (el.id === 'ccSearch') {
+      state.commSearch = el.value;
+      var grid = document.getElementById('ccRecGrid');
+      if (grid) grid.innerHTML = recGridHtml();
+      if (el.value.trim()) stopCarousel();
+      else startCarousel();
+      return;
+    }
+    if (el.id === 'ciSearch') {
+      state.commQuery = el.value;
+      var body = document.querySelector('.ci-body');
+      if (body && state.openedCommunity) body.innerHTML = ciPostsHtml(state.openedCommunity);
+    }
   });
 
   feedEl.addEventListener('keydown', function (e) {
@@ -1040,3 +1448,4 @@
     if (deepLinkPost) openDetail(deepLinkPost.id);
   }
 })();
+
