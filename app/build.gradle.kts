@@ -4,28 +4,27 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 版本号只在这里维护一处
+val appVersionName = "1.0.1"
+
 android {
     namespace = "com.tablet.community"
     compileSdk = 35
     buildToolsVersion = "34.0.0"
-
-    // 桌面显示的应用名带版本号，版本号只在这里维护一处
-    val baseVersionName = "1.0.1"
 
     defaultConfig {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
-        versionName = baseVersionName
-        manifestPlaceholders["appLabel"] = "瓜条 v$baseVersionName"
+        versionName = appVersionName
+        manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
         vectorDrawables { useSupportLibrary = true }
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
             isMinifyEnabled = false
         }
         release {
@@ -59,6 +58,20 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+// 安装包输出名：瓜条-v1.0.1.apk（不带 debug 字样）
+tasks.matching { it.name == "packageDebug" }.configureEach {
+    doLast {
+        val outDir = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
+        outDir.listFiles { f -> f.isFile && f.extension.equals("apk", true) }?.forEach { apk ->
+            val target = File(outDir, "瓜条-v$appVersionName.apk")
+            if (apk.name != target.name) {
+                if (target.exists()) target.delete()
+                apk.renameTo(target)
+            }
+        }
     }
 }
 
