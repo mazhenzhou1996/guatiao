@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,16 +28,21 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedVisibility
@@ -54,6 +60,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +82,9 @@ import com.tablet.community.core.AppDestination
 import com.tablet.community.core.Community
 import com.tablet.community.core.DetailTarget
 import com.tablet.community.core.DiscoverTab
+import com.tablet.community.core.FeedRecommendationEngine
 import com.tablet.community.core.HomeTab
+import com.tablet.community.core.UserInterestEngine
 import com.tablet.community.core.ME_ID
 import com.tablet.community.core.Post
 import com.tablet.community.core.PostKind
@@ -82,6 +92,9 @@ import com.tablet.community.core.SearchIndex
 import com.tablet.community.core.TargetType
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** 帖子统一显示的 IP 归属地。 */
+internal const val POST_IP = "河南"
 
 /**
  * 参考图对应的首页：白色顶栏（关注 / 发现 / 视频 + 圆角搜索框），
@@ -107,12 +120,10 @@ fun HomeFeedScreen(vm: CommunityViewModel) {
                 CommunitySection(vm)
                 return@Box
             }
-            if (vm.homeTab == HomeTab.QA && query.isEmpty()) {
-                QaSection(vm)
-                return@Box
-            }
             val posts = if (query.isNotEmpty()) {
-                SearchIndex.posts(vm.state, query).sortedByDescending { it.createdAt }
+                SearchIndex.posts(vm.state, query)
+                    .filter { it.kind != PostKind.BOUNTY } // 悬赏功能暂未开放
+                    .sortedByDescending { it.createdAt }
             } else {
                 homeFeedPosts(vm)
             }
@@ -147,28 +158,6 @@ fun HomeFeedScreen(vm: CommunityViewModel) {
     }
 }
 
-/** 问答频道：暂未开放，页面只留一个禁止通行的提示。 */
-@Composable
-private fun QaSection(vm: CommunityViewModel) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Rounded.Block,
-                contentDescription = null,
-                tint = InkGhost,
-                modifier = Modifier.size(110.dp)
-            )
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "暂未开放",
-                color = InkFaint,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
 private fun homeFeedPosts(vm: CommunityViewModel): List<Post> {
     val state = vm.state
     return when (vm.homeTab) {
@@ -176,26 +165,38 @@ private fun homeFeedPosts(vm: CommunityViewModel): List<Post> {
             val joined = state.joinedCommunityIds
             val followed = state.followedUserIds
             state.posts
+                .filter { it.kind != PostKind.BOUNTY } // 悬赏功能暂未开放，不展示悬赏帖
                 .filter { it.communityId in joined || it.authorId in followed || it.authorId == ME_ID }
-                .ifEmpty { state.posts }
+                .ifEmpty { state.posts.filter { it.kind != PostKind.BOUNTY } }
                 .sortedByDescending { it.createdAt }
         }
         HomeTab.DISCOVER -> when (vm.discoverTab) {
-            DiscoverTab.RECOMMEND -> state.posts.sortedByDescending { it.createdAt }
-            DiscoverTab.HOT -> state.posts.sortedWith(
-                compareByDescending<Post> { it.hotScore }.thenByDescending { it.createdAt }
-            )
+            DiscoverTab.RECOMMEND -> {
+                // 主页推荐：本地五维打分推荐引擎（兴趣/质量/新鲜度/关系/探索 + 混排 + 兜底）
+                val now = System.currentTimeMillis()
+                val ctx = UserInterestEngine.buildContext(state = state, nowMillis = now)
+                FeedRecommendationEngine()
+                    .recommend(state = state, context = ctx, limit = 200, tab = DiscoverTab.RECOMMEND)
+                    .items.map { it.post }
+            }
+            DiscoverTab.HOT -> state.posts
+                .filter { it.kind != PostKind.BOUNTY }
+                .sortedWith(
+                    compareByDescending<Post> { it.hotScore }.thenByDescending { it.createdAt }
+                )
+            // 吃瓜就是普通瀑布流：只取吃瓜社区的普通帖子，不包含悬赏
             DiscoverTab.GOSSIP -> state.posts
-                .filter { it.kind == PostKind.BOUNTY }
+                .filter { it.communityId == "c_gossip" && it.kind != PostKind.BOUNTY }
                 .sortedByDescending { it.createdAt }
             DiscoverTab.RESOURCE -> state.posts
                 .filter { it.kind == PostKind.RESOURCE }
                 .sortedByDescending { it.createdAt }
+            DiscoverTab.WOOL -> state.posts
+                .filter { it.kind != PostKind.BOUNTY }
+                .filter { it.communityId == "c_wool" || it.tags.any { tag -> tag.contains("羊毛") } }
+                .sortedByDescending { it.createdAt }
         }
         HomeTab.COMMUNITY -> emptyList()
-        HomeTab.QA -> state.posts
-            .filter { it.kind == PostKind.QUESTION }
-            .sortedByDescending { it.createdAt }
     }
 }
 
@@ -206,7 +207,7 @@ private fun HomePostGrid(
     gridState: LazyGridState
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
+        columns = GridCells.Fixed(if (isPortraitScreen()) 2 else 4),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
@@ -219,7 +220,7 @@ private fun HomePostGrid(
     }
 }
 
-/** 社区频道：左侧「关注（社区 / 小组）」，右侧社区主页（搜索 + 社区推荐 + 热帖推荐）。 */
+/** 社区频道：打开某个社区时显示社区主页，否则是「关注社区 + 灰色分割 + 社区热帖」。 */
 @Composable
 private fun CommunitySection(vm: CommunityViewModel) {
     val communities = vm.state.communities
@@ -231,263 +232,128 @@ private fun CommunitySection(vm: CommunityViewModel) {
         )
         return
     }
-    val showAllFollow = remember { mutableStateOf(false) }
-    val joined = communities.filter { it.id in vm.state.joinedCommunityIds }
-    val visibleFollow = if (showAllFollow.value) joined else joined.take(4)
-    val communityQuery = remember { mutableStateOf("") }
-    val groupQuery = remember { mutableStateOf("") }
-    val openedCommunityId = remember { mutableStateOf<String?>(null) }
-    val joinedGroups = remember {
-        mutableStateOf(setOf(groupsOf(communities.first()).first().first))
-    }
-
-    Row(modifier = Modifier.fillMaxSize().background(CardWhite)) {
-        Column(
-            modifier = Modifier
-                .width(196.dp)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 14.dp, end = 12.dp, top = 0.dp, bottom = 0.dp)
-        ) {
-            SearchField(
-                value = communityQuery.value,
-                onValueChange = { communityQuery.value = it },
-                placeholder = "搜索社区",
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFFF3F3F3),
-                borderColor = Color.Transparent,
-                height = 30.dp,
-                cornerRadius = 15.dp,
-                placeholderSize = 11.sp
-            )
-            Spacer(Modifier.height(4.dp))
-            val communityKey = communityQuery.value.trim()
-            val followShown = if (communityKey.isEmpty()) {
-                visibleFollow
-            } else {
-                joined.filter { it.name.contains(communityKey, ignoreCase = true) }
-            }
-            followShown.forEach { community ->
-                CommunityRow(
-                    community = community,
-                    selected = false,
-                    onClick = { openedCommunityId.value = community.id }
-                )
-            }
-            if (followShown.isEmpty()) {
-                Text(
-                    text = if (communityKey.isEmpty()) "还没有关注的社区" else "没有找到「$communityKey」",
-                    color = InkFaint,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            } else if (joined.size > 4 && communityKey.isEmpty()) {
-                Text(
-                    text = if (showAllFollow.value) "收起" else "展开全部 ${joined.size} 个",
-                    color = InkFaint,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { showAllFollow.value = !showAllFollow.value }
-                        .padding(vertical = 5.dp, horizontal = 2.dp)
-                )
-            }
-
-            // 中间灰线分割
-            Spacer(Modifier.height(10.dp))
-            ThinDivider(color = Line)
-            Spacer(Modifier.height(10.dp))
-
-            // 小组关注
-            Text(
-                text = "小组关注",
-                color = Ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 5.dp)
-            )
-            SearchField(
-                value = groupQuery.value,
-                onValueChange = { groupQuery.value = it },
-                placeholder = "搜索小组",
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFFF3F3F3),
-                borderColor = Color.Transparent,
-                height = 30.dp,
-                cornerRadius = 15.dp,
-                placeholderSize = 11.sp
-            )
-            Spacer(Modifier.height(4.dp))
-            val groupKey = groupQuery.value.trim()
-            val myGroups = communities
-                .flatMap { c -> groupsOf(c).map { Triple(c.id, it.first, it.second) } }
-                .filter { it.second in joinedGroups.value }
-                .filter { groupKey.isEmpty() || it.second.contains(groupKey, ignoreCase = true) }
-            if (myGroups.isEmpty()) {
-                Text(
-                    text = if (groupKey.isEmpty()) "还没有加入的小组" else "没有找到「$groupKey」",
-                    color = InkFaint,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            } else {
-                myGroups.forEach { entry ->
-                    SimpleGroupRow(
-                        name = entry.second,
-                        count = entry.third,
-                        onClick = { openedCommunityId.value = entry.first }
-                    )
-                }
-            }
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
-        val opened = communities.firstOrNull { it.id == openedCommunityId.value }
-        if (opened == null) {
-            CommunityExplorePane(vm = vm, communities = communities, onOpenCommunity = { openedCommunityId.value = it })
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    CommunityHomePane(
-                        vm = vm,
-                        community = opened,
-                        joinedGroups = joinedGroups.value,
-                        onToggleGroup = { name ->
-                            joinedGroups.value = if (name in joinedGroups.value) {
-                                joinedGroups.value - name
-                            } else {
-                                joinedGroups.value + name
-                            }
-                        }
-                    )
-                }
-            }
-        }
+    val opened = communities.firstOrNull { it.id == vm.channelCommunityId }
+    if (opened != null) {
+        CommunityHomePane(vm = vm, community = opened)
+    } else {
+        CommunityFollowPane(vm = vm, communities = communities)
     }
 }
 
-/** 右侧：社区主页（搜索社区 + 推荐社区三行 + 热帖推荐）。 */
+/** 社区频道首页：关注社区卡片 + 灰色分割线 + 社区热帖。 */
 @Composable
-private fun CommunityExplorePane(
-    vm: CommunityViewModel,
-    communities: List<Community>,
-    onOpenCommunity: (String) -> Unit
-) {
+private fun CommunityFollowPane(vm: CommunityViewModel, communities: List<Community>) {
     val state = vm.state
-    val query = remember { mutableStateOf("") }
-    val recommended = remember(communities) {
-        communities.sortedByDescending { it.memberCount }
-    }
-    val hotPosts = remember(state.posts) {
-        state.posts.sortedByDescending { it.hotScore }.take(6)
-    }
-    val listState = rememberLazyListState()
-    val headerVisible = remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        var prevIndex = 0
-        var prevOffset = 0
-        snapshotFlow {
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.collect { pair ->
-            val index = pair.first
-            val offset = pair.second
-            val scrollingDown = index > prevIndex || (index == prevIndex && offset > prevOffset)
-            if (index == 0 && offset <= 0) {
-                headerVisible.value = true
-            } else if (scrollingDown && offset > 12) {
-                headerVisible.value = false
-            } else if (!scrollingDown) {
-                headerVisible.value = true
-            }
-            prevIndex = index
-            prevOffset = offset
+    val joined = communities.filter { it.id in state.joinedCommunityIds }
+    val followed = joined.ifEmpty { communities }
+    // 社区热帖时间范围：0=24小时，1=本周，2=本月，3=年度
+    var hotRange by remember { mutableStateOf(0) }
+    val hotRangeNames = listOf("24小时", "本周", "本月", "年度")
+    val hotPosts = remember(state.posts, hotRange) {
+        val nowMs = System.currentTimeMillis()
+        val windowMs = when (hotRange) {
+            0 -> 24L * 60 * 60 * 1000
+            1 -> 7L * 24 * 60 * 60 * 1000
+            2 -> 30L * 24 * 60 * 60 * 1000
+            else -> 365L * 24 * 60 * 60 * 1000
         }
+        state.posts
+            .filter { it.kind != PostKind.BOUNTY } // 悬赏功能暂未开放
+            .filter { it.createdAt <= nowMs && nowMs - it.createdAt <= windowMs }
+            .sortedByDescending { p ->
+                // 论坛热帖：互动做对数压缩 + 按最后回复时间做新鲜度衰减，避免老帖靠历史数据长期霸榜
+                val engagement = kotlin.math.ln(
+                    1.0 + p.likes + p.favorites * 2.0 + p.comments.size * 3.0
+                )
+                val replyAgeHours = ((nowMs - state.lastReplyAt(p)).coerceAtLeast(0L)) / 3600000.0
+                val freshness = kotlin.math.exp(-kotlin.math.ln(2.0) * replyAgeHours / 96.0)
+                engagement * 0.65 + freshness * 0.35
+            }
+            .take(12)
     }
-    val keyword = query.value.trim()
-    val shown = if (keyword.isEmpty()) {
-        recommended
-    } else {
-        communities.filter { it.name.contains(keyword, ignoreCase = true) }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(CardWhite)
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp)
     ) {
-        SearchField(
-            value = query.value,
-            onValueChange = { query.value = it },
-            placeholder = "搜索社区",
-            modifier = Modifier.fillMaxWidth(0.46f),
-            containerColor = Color(0xFFF3F3F3),
-            borderColor = Color.Transparent,
-            height = 42.dp,
-            cornerRadius = 21.dp,
-            placeholderSize = 13.sp
+        Text(
+            text = "关注社区",
+            color = Ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(14.dp))
-
-        if (shown.isEmpty()) {
-            Text(
-                text = "没有找到「$keyword」",
-                color = InkFaint,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        } else {
-            // 只显示 4 个社区，每 4 秒整体切换一次，轮流推荐不同社区
-            val page = remember { mutableStateOf(0) }
-            LaunchedEffect(keyword, shown.size) {
-                if (keyword.isEmpty() && shown.size > 4) {
-                    while (true) {
-                        delay(9000)
-                        page.value = page.value + 1
+        Spacer(Modifier.height(10.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
+            followed.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowItems.forEach { community ->
+                        CommunityRecCard(
+                            community = community,
+                            selected = false,
+                            onClick = { vm.selectChannelCommunity(community.id) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
-            }
-            Crossfade(targetState = page.value, animationSpec = tween(900), label = "community-recommend") { tick ->
-                val count = minOf(4, shown.size)
-                val rotated = (0 until count).map { offset ->
-                    shown[(tick % shown.size + offset) % shown.size]
-                }
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    rotated.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            rowItems.forEach { community ->
-                                CommunityRecCard(
-                                    community = community,
-                                    selected = false,
-                                    onClick = { onOpenCommunity(community.id) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(2 - rowItems.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
+                    repeat(2 - rowItems.size) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(10.dp))
         ThinDivider(color = Line)
+        Spacer(Modifier.height(12.dp))
+        // 热帖时间维度：24小时 / 本周 / 本月 / 年度，点击切换对应的热帖
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            hotRangeNames.forEachIndexed { index, name ->
+                val selected = hotRange == index
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) Color(0xFFFF2442) else Color(0xFFF2F2F2))
+                        .clickable { hotRange = index }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = name,
+                        color = if (selected) Color.White else InkSoft,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+            }
+        }
         Text(
-            text = "热帖推荐",
+            text = "社区热帖",
             color = Color(0xFFE23A2E),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+            modifier = Modifier.padding(bottom = 4.dp)
         )
+        if (hotPosts.isEmpty()) {
+            Text(
+                text = "这个时间段还没有热帖",
+                color = InkFaint,
+                fontSize = 12.5.sp,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+        }
         hotPosts.forEach { post ->
             HotPostRow(
                 post = post,
                 communityName = communities.firstOrNull { it.id == post.communityId }?.name ?: "",
+                lastReplyAt = state.lastReplyAt(post),
                 onClick = { vm.openDetail(DetailTarget(TargetType.POST, post.id)) }
             )
         }
@@ -539,46 +405,6 @@ private fun CommunityRow(community: Community, selected: Boolean, onClick: () ->
                 text = "${community.memberCount} 位成员",
                 color = InkFaint,
                 fontSize = 11.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/** 某个社区下的三个小组。 */
-private fun groupsOf(community: Community): List<Pair<String, Int>> = listOf(
-    "${community.name} · 交流" to community.memberCount / 3,
-    "${community.name} · 新手" to community.memberCount / 6,
-    "${community.name} · 资源" to community.memberCount / 9
-)
-
-/** 左栏小组列表的一行。 */
-@Composable
-private fun SimpleGroupRow(name: String, count: Int, onClick: (() -> Unit)? = null) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        InitialAvatar(name = name, palette = count, size = 26.dp, square = true)
-        Spacer(Modifier.width(9.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                color = Ink,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(1.dp))
-            Text(
-                text = "$count 人 · 小组",
-                color = InkFaint,
-                fontSize = 10.5.sp,
                 maxLines = 1
             )
         }
@@ -647,7 +473,7 @@ private fun CommunityRecCard(
 
 /** 左侧「热帖」条目：标题 + 社区名 · 热度。 */
 @Composable
-private fun HotPostRow(post: Post, communityName: String, onClick: () -> Unit) {
+private fun HotPostRow(post: Post, communityName: String, lastReplyAt: Long, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -666,7 +492,7 @@ private fun HotPostRow(post: Post, communityName: String, onClick: () -> Unit) {
         )
         Spacer(Modifier.height(3.dp))
         Text(
-            text = "$communityName · 热度 ${post.hotScore}",
+            text = "$communityName · ${post.comments.size} 条回复 · 最后回复 ${formatRelativeTime(lastReplyAt)}",
             color = InkFaint,
             fontSize = 10.5.sp,
             maxLines = 1
@@ -674,73 +500,143 @@ private fun HotPostRow(post: Post, communityName: String, onClick: () -> Unit) {
     }
 }
 
-/** 社区内帖子行：传统贴吧式单列列表（标题 + 摘要 + 作者/时间/回复）。 */
+/** 置顶公告行：固定在帖子列表最上方，不参与「最后回复时间」排序。 */
 @Composable
-private fun ForumPostRow(vm: CommunityViewModel, post: Post) {
+private fun PinnedNoticeRow(text: String) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE23A2E))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("置顶", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "社区公告",
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = text,
+                    color = InkSoft,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+        ThinDivider(color = Line, modifier = Modifier.padding(horizontal = 18.dp))
+    }
+}
+
+/** 社区内帖子行（贴吧/论坛式）：头像 + 网名 + 时间 / IP，标题、三行正文，底部赞 / 回复 + 最后回复时间。 */
+@Composable
+private fun ForumPostRow(
+    vm: CommunityViewModel,
+    post: Post,
+    featured: Boolean = false,
+    lastReplyAt: Long = post.createdAt
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { vm.openDetail(vm.state.targetOf(post)) }
+            .clickable { vm.openDetail(DetailTarget(TargetType.POST, post.id)) }
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
+        // 作者行：头像 / 网名 / 发布时间 / IP，右侧三点（举报）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InitialAvatar(
+                name = post.authorName,
+                palette = post.likes + post.title.length,
+                size = 28.dp
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = post.authorName,
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = formatRelativeTime(post.createdAt),
+                color = InkFaint,
+                fontSize = 11.5.sp,
+                maxLines = 1
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = POST_IP,
+                color = InkFaint,
+                fontSize = 11.5.sp,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.weight(1f)) {
+            if (featured) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp, end = 6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFFFFF1E6))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text("精华", color = Color(0xFFE2691E), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Text(
+                text = post.title,
+                color = Ink,
+                fontSize = 15.5.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (post.content.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = post.content,
+                color = InkSoft,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PostStatItem(icon = Icons.Rounded.FavoriteBorder, count = post.likes)
+            Spacer(Modifier.width(18.dp))
+            PostStatItem(icon = Icons.Rounded.ChatBubbleOutline, count = post.comments.size)
+            Spacer(Modifier.weight(1f))
+            if (post.comments.isNotEmpty()) {
                 Text(
-                    text = post.title,
-                    color = Ink,
-                    fontSize = 15.5.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    text = "最后回复 ${formatRelativeTime(lastReplyAt)}",
+                    color = InkFaint,
+                    fontSize = 11.5.sp,
+                    maxLines = 1
                 )
-                if (post.content.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = post.content,
-                        color = InkSoft,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    InitialAvatar(
-                        name = post.authorName,
-                        palette = post.likes + post.title.length,
-                        size = 20.dp
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = post.authorName,
-                        color = InkFaint,
-                        fontSize = 11.5.sp,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = formatRelativeTime(post.createdAt),
-                        color = InkFaint,
-                        fontSize = 11.5.sp,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "${post.comments.size} 回复",
-                        color = InkFaint,
-                        fontSize = 11.5.sp,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "赞 ${post.likes}",
-                        color = InkFaint,
-                        fontSize = 11.5.sp,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }
@@ -750,26 +646,76 @@ private fun ForumPostRow(vm: CommunityViewModel, post: Post) {
     )
 }
 
-/** 右侧：社区主页（logo + 名称 + 关注/发帖 + 横条封面 + 精华/帖子/集市）。 */
+/** 帖子底部的一个统计项：小图标 + 数字。 */
+@Composable
+private fun PostStatItem(icon: ImageVector, count: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = InkFaint,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = count.toString(),
+            color = InkFaint,
+            fontSize = 11.5.sp,
+            maxLines = 1
+        )
+    }
+}
+
+/** 右侧：社区主页（logo + 名称 + 关注/发帖 + 横条封面 + 精华/帖子/大集）。 */
 @Composable
 private fun CommunityHomePane(
     vm: CommunityViewModel,
-    community: Community,
-    joinedGroups: Set<String>,
-    onToggleGroup: (String) -> Unit
+    community: Community
 ) {
     val state = vm.state
-    val posts = state.posts.filter { it.communityId == community.id }
+    // 瓜条社区（c_all）汇总所有社区的帖子，只保留「帖子」一个功能。
+    val isAllCommunity = community.id == "c_all"
+    val rawPosts = if (isAllCommunity) state.posts else state.posts.filter { it.communityId == community.id }
+    // 悬赏功能暂未开放：社区列表也不展示悬赏帖
+    val posts = rawPosts.filter { it.kind != PostKind.BOUNTY }
     val joined = state.isJoined(community.id)
     val tabIndex = remember(community.id) { mutableStateOf(1) }
     val tab = tabIndex.value
     val query = remember(community.id) { mutableStateOf("") }
-    val shown = when (tab) {
+    // 「热门」标签的时间范围：0=24小时，1=本周，2=本月，3=年度（只统计本社区）
+    val hotRangeState = remember(community.id) { mutableStateOf(0) }
+    val hotRange = hotRangeState.value
+    val hotRangeNames = listOf("24小时", "本周", "本月", "年度")
+    val hotPostsOfCommunity = remember(posts, hotRange) {
+        val nowMs = System.currentTimeMillis()
+        val windowMs = when (hotRange) {
+            0 -> 24L * 60 * 60 * 1000
+            1 -> 7L * 24 * 60 * 60 * 1000
+            2 -> 30L * 24 * 60 * 60 * 1000
+            else -> 365L * 24 * 60 * 60 * 1000
+        }
+        posts
+            .filter { it.createdAt <= nowMs && nowMs - it.createdAt <= windowMs }
+            .sortedByDescending { p ->
+                // 本社区热门：互动对数压缩 + 按最后回复时间做新鲜度衰减
+                val engagement = kotlin.math.ln(
+                    1.0 + p.likes + p.favorites * 2.0 + p.comments.size * 3.0
+                )
+                val replyAgeHours = ((nowMs - state.lastReplyAt(p)).coerceAtLeast(0L)) / 3600000.0
+                val freshness = kotlin.math.exp(-kotlin.math.ln(2.0) * replyAgeHours / 96.0)
+                engagement * 0.65 + freshness * 0.35
+            }
+    }
+    val shown = if (isAllCommunity) {
+        // 反算法时间线：谁的帖子有新回复，谁就排在最前面
+        posts.sortedByDescending { state.lastReplyAt(it) }
+    } else when (tab) {
         0 -> posts.sortedByDescending { it.hotScore }
-        2 -> posts
-            .filter { it.kind == PostKind.RESOURCE || it.kind == PostKind.BOUNTY }
-            .sortedByDescending { it.createdAt }
-        else -> posts.sortedByDescending { it.createdAt }
+        2 -> hotPostsOfCommunity
+        3 -> posts
+            .filter { it.kind == PostKind.RESOURCE }
+            .sortedByDescending { state.lastReplyAt(it) }
+        else -> posts.sortedByDescending { state.lastReplyAt(it) }
     }
     val keyword = query.value.trim()
     val visible = if (keyword.isEmpty()) {
@@ -814,43 +760,45 @@ private fun CommunityHomePane(
                     maxLines = 1
                 )
             }
-            // 关注按钮
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(
-                        1.dp,
-                        if (joined) InkGhost else Color(0xFFE23A2E),
-                        RoundedCornerShape(6.dp)
+            // 关注按钮（瓜条社区只展示帖子，不显示关注/发帖）
+            if (!isAllCommunity) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(
+                            1.dp,
+                            if (joined) InkGhost else Color(0xFFE23A2E),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable { vm.toggleCommunityJoin(community.id) }
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = if (joined) "已关注" else "关注",
+                        color = if (joined) InkSoft else Color(0xFFE23A2E),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    .clickable { vm.toggleCommunityJoin(community.id) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = if (joined) "已关注" else "关注",
-                    color = if (joined) InkSoft else Color(0xFFE23A2E),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Spacer(Modifier.width(18.dp))
-            // 发帖按钮
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFE23A2E))
-                    .clickable {
-                        vm.updateDraft(vm.publishDraft.copy(communityId = community.id))
-                        vm.navigateTo(AppDestination.PUBLISH)
-                    }
-                    .padding(horizontal = 18.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = "发帖",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                }
+                Spacer(Modifier.width(18.dp))
+                // 发帖按钮
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFE23A2E))
+                        .clickable {
+                            vm.updateDraft(vm.publishDraft.copy(communityId = community.id))
+                            vm.navigateTo(AppDestination.PUBLISH)
+                        }
+                        .padding(horizontal = 18.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "发帖",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
 
@@ -870,68 +818,106 @@ private fun CommunityHomePane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.width(16.dp))
-            SearchField(
-                value = query.value,
-                onValueChange = { query.value = it },
-                placeholder = "搜索本社区帖子",
-                modifier = Modifier.width(250.dp),
-                containerColor = Color(0xFFF3F3F3),
-                borderColor = Color.Transparent,
-                height = 44.dp,
-                cornerRadius = 22.dp,
-                placeholderSize = 13.sp
-            )
+            if (!isAllCommunity) {
+                Spacer(Modifier.width(16.dp))
+                SearchField(
+                    value = query.value,
+                    onValueChange = { query.value = it },
+                    placeholder = "搜索本社区帖子",
+                    modifier = Modifier.width(250.dp),
+                    containerColor = Color(0xFFF3F3F3),
+                    borderColor = Color.Transparent,
+                    height = 44.dp,
+                    cornerRadius = 22.dp,
+                    placeholderSize = 13.sp
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         ThinDivider(color = Line)
 
-        // 精华 / 帖子 / 集市
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(26.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("精华", "帖子", "集市", "小组").forEachIndexed { index, label ->
-                val selected = tab == index
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .noRippleClickable { tabIndex.value = index },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) Ink else InkSoft,
-                        fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Box(
+        // 精华 / 帖子 / 大集（瓜条社区只有帖子，不显示标签栏）
+        if (!isAllCommunity) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("精华", "帖子", "热门", "大集").forEachIndexed { index, label ->
+                    val selected = tab == index
+                    Column(
                         modifier = Modifier
-                            .width(16.dp)
-                            .height(2.dp)
-                            .background(if (selected) Color(0xFFE23A2E) else Color.Transparent)
-                    )
+                            .fillMaxHeight()
+                            .noRippleClickable { tabIndex.value = index },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Ink else InkSoft,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(16.dp)
+                                .height(2.dp)
+                                .background(if (selected) Color(0xFFE23A2E) else Color.Transparent)
+                        )
+                    }
+                }
+            }
+            ThinDivider(color = Line)
+            // 「热门」下的时间范围：24小时 / 本周 / 本月 / 年度，只统计本社区的热门帖子
+            if (tab == 2) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    hotRangeNames.forEachIndexed { index, name ->
+                        val selected = hotRange == index
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) Color(0xFFFF2442) else Color(0xFFF2F2F2))
+                                .clickable { hotRangeState.value = index }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = name,
+                                color = if (selected) Color.White else InkSoft,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
                 }
             }
         }
-        ThinDivider(color = Line)
 
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(CardWhite)) {
-        if (tab == 3) {
-            headerBlock()
-            CommunityGroupGrid(community, joinedGroups, onToggleGroup)
-        } else {
+    Box(modifier = Modifier.fillMaxSize().background(CardWhite)) {
+    Column(modifier = Modifier.fillMaxSize()) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "__header__") { headerBlock() }
+                // 置顶：社区公告固定在最上方，不参与时间线排序（瓜条社区只展示帖子，不显示公告）
+                if (keyword.isEmpty() && !isAllCommunity && tab == 1) {
+                    item(key = "__notice__") {
+                        PinnedNoticeRow(
+                            text = community.description.ifBlank { community.slogan }
+                        )
+                    }
+                }
                 if (visible.isEmpty()) {
                     item(key = "__empty__") {
                         Box(modifier = Modifier.fillMaxWidth().height(420.dp)) {
@@ -948,91 +934,46 @@ private fun CommunityHomePane(
                     }
                 } else {
                     items(visible, key = { it.id }) { post ->
-                        ForumPostRow(vm = vm, post = post)
+                        ForumPostRow(
+                            vm = vm,
+                            post = post,
+                            featured = !isAllCommunity && tab == 0,
+                            lastReplyAt = state.lastReplyAt(post)
+                        )
                     }
                 }
             }
-        }
     }
-}
 
-/** 社区下的群组列表。 */
-@Composable
-private fun CommunityGroupGrid(
-    community: Community,
-    joinedGroups: Set<String>,
-    onToggleGroup: (String) -> Unit
-) {
-    val groups = remember(community.id) { groupsOf(community) }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        gridItems(groups, key = { it.first }) { entry ->
-            val name = entry.first
-            val count = entry.second
-            val joined = name in joinedGroups
-            Row(
+        // 右下角发帖：红色圆形 + 白色加号（瓜条社区不显示）
+        if (!isAllCommunity) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, Line, RoundedCornerShape(10.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 26.dp, bottom = 24.dp)
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFE23A2E))
+                    .noRippleClickable {
+                        vm.updateDraft(vm.publishDraft.copy(communityId = community.id))
+                        vm.navigateTo(AppDestination.PUBLISH)
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                InitialAvatar(
-                    name = name,
-                    palette = community.palette + count,
-                    size = 40.dp,
-                    square = true
+                Text(
+                    text = "+",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Light
                 )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = name,
-                        color = Ink,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "$count 人 · 小组",
-                        color = InkFaint,
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .border(
-                            1.dp,
-                            if (joined) InkGhost else Color(0xFFE23A2E),
-                            RoundedCornerShape(6.dp)
-                        )
-                        .clickable { onToggleGroup(name) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = if (joined) "已加入" else "加入",
-                        color = if (joined) InkSoft else Color(0xFFE23A2E),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun HomePostCard(vm: CommunityViewModel, post: Post) {
+internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
     val state = vm.state
     val author = state.user(post.authorId)
     val liked = post.likedByMe

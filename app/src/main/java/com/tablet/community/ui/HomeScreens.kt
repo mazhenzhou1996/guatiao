@@ -123,6 +123,7 @@ private fun DiscoverPane(vm: CommunityViewModel, modifier: Modifier = Modifier) 
                 DiscoverTab.HOT -> HotFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.GOSSIP -> GossipFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.RESOURCE -> ResourceDiscoveryFeed(vm, Modifier.fillMaxSize())
+                DiscoverTab.WOOL -> WoolFeed(vm, Modifier.fillMaxSize())
             }
         }
     }
@@ -154,6 +155,34 @@ private fun RecommendFeed(vm: CommunityViewModel, modifier: Modifier = Modifier)
                     icon = Icons.Rounded.Explore,
                     title = "还没有内容",
                     body = "点击左侧「发布」写下第一条内测内容，或恢复内测初始数据。"
+                )
+            }
+        } else {
+            items(posts, key = { it.id }) { post ->
+                PostCard(vm = vm, post = post)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WoolFeed(vm: CommunityViewModel, modifier: Modifier = Modifier) {
+    val posts = vm.state.posts
+        .filter { it.communityId == "c_wool" || it.tags.any { tag -> tag.contains("羊毛") } }
+        .sortedByDescending { it.createdAt }
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Adaptive(minSize = 270.dp),
+        modifier = modifier,
+        contentPadding = GridPadding,
+        horizontalArrangement = GridArrangement,
+        verticalItemSpacing = 12.dp
+    ) {
+        if (posts.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "wool_empty") {
+                EmptyState(
+                    icon = Icons.Rounded.Explore,
+                    title = "还没有羊毛",
+                    body = "到「羊毛」社区分享第一个优惠信息，领取门槛、有效期都写清楚。"
                 )
             }
         } else {
@@ -736,7 +765,7 @@ private fun ResourceDiscoveryFeed(vm: CommunityViewModel, modifier: Modifier = M
                 }
                 Spacer(Modifier.width(8.dp))
                 SecondaryActionButton(
-                    text = "去集市",
+                    text = "去大集",
                     onClick = { vm.navigateTo(com.tablet.community.core.AppDestination.MARKET) },
                     icon = Icons.Rounded.ArrowForward,
                     height = 34.dp,
@@ -806,7 +835,7 @@ fun SearchResults(vm: CommunityViewModel, marketOnly: Boolean, modifier: Modifie
                 item(span = StaggeredGridItemSpan.FullLine, key = "market_search_header") {
                     SearchResultHeader(
                         vm = vm,
-                        title = "在集市搜索「$query」",
+                        title = "在大集搜索「$query」",
                         subtitle = "找到 ${resources.size} 个原创资源 · 支持标题、分类、预览要点与作者",
                         onClear = vm::clearSearch
                     )

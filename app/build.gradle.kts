@@ -5,7 +5,7 @@ plugins {
 }
 
 // 版本号只在这里维护一处
-val appVersionName = "1.0.1"
+val appVersionName = "2.0.0"
 
 android {
     namespace = "com.tablet.community"
@@ -16,7 +16,7 @@ android {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = 20
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
         vectorDrawables { useSupportLibrary = true }
@@ -61,16 +61,14 @@ android {
     }
 }
 
-// 安装包输出名：瓜条-v1.0.1.apk（不带 debug 字样）
-tasks.matching { it.name == "packageDebug" }.configureEach {
+// 安装包副本：瓜条-v2.0.0.apk（不带 debug 字样），保留原 app-debug.apk 不重命名，
+// 避免在 AGP 仍在写文件时改名导致产物损坏。
+tasks.matching { it.name == "assembleDebug" }.configureEach {
     doLast {
         val outDir = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
-        outDir.listFiles { f -> f.isFile && f.extension.equals("apk", true) }?.forEach { apk ->
-            val target = File(outDir, "瓜条-v$appVersionName.apk")
-            if (apk.name != target.name) {
-                if (target.exists()) target.delete()
-                apk.renameTo(target)
-            }
+        val apk = File(outDir, "app-debug.apk")
+        if (apk.exists()) {
+            apk.copyTo(File(outDir, "瓜条-v$appVersionName.apk"), overwrite = true)
         }
     }
 }

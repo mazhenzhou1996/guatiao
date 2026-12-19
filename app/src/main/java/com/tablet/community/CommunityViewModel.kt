@@ -73,7 +73,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         val preferredCommunity = if (kind == PostKind.BOUNTY) {
             "c_gossip"
         } else {
-            state.communities.firstOrNull { it.id in state.joinedCommunityIds }?.id ?: "c_pad"
+            state.communities.firstOrNull { it.id in state.joinedCommunityIds }?.id ?: "c_resource"
         }
         return PublishDraft(
             kind = kind,
@@ -152,6 +152,24 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         openedCommunityId = null
     }
 
+    /** 社区频道内当前打开的社区，供首页卡片 / 详情页社区卡直接跳转。 */
+    var channelCommunityId: String? by mutableStateOf(null)
+        private set
+
+    fun selectChannelCommunity(communityId: String?) {
+        channelCommunityId = communityId
+    }
+
+    /** 任何位置点击社区名：切到社区频道并直接打开该社区。 */
+    fun openCommunityChannel(communityId: String) {
+        selectedDetail = null
+        openedCommunityId = null
+        destination = AppDestination.HOME
+        homeTab = HomeTab.COMMUNITY
+        searchQuery = ""
+        channelCommunityId = communityId
+    }
+
     var reportedComment: Comment? by mutableStateOf(null)
         private set
 
@@ -196,6 +214,18 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     fun selectHomeTab(tab: HomeTab) {
         homeTab = tab
         searchQuery = ""
+        // 再点一次「社区」回到关注社区列表，社区内部不再保留返回箭头。
+        if (tab == HomeTab.COMMUNITY) channelCommunityId = null
+    }
+
+    /** 点顶部「社区」：始终回到社区主页（关注社区 + 社区热帖），不进入某个具体社区。 */
+    fun openCommunityHome() {
+        selectedDetail = null
+        openedCommunityId = null
+        destination = AppDestination.HOME
+        homeTab = HomeTab.COMMUNITY
+        searchQuery = ""
+        channelCommunityId = null
     }
 
     fun selectDiscoverTab(tab: DiscoverTab) {
@@ -235,13 +265,37 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         publishDraft = draft
     }
 
+    /** 退出发布页，回到首页。 */
+    fun closePublish() {
+        destination = AppDestination.HOME
+    }
+
+    /** 本机草稿：只在内存里留一份，下次进发布页自动带上。 */
+    var savedDraftTitle: String by mutableStateOf("")
+        private set
+
+    var savedDraftBody: String by mutableStateOf("")
+        private set
+
+    fun saveLocalDraft(title: String, body: String) {
+        savedDraftTitle = title
+        savedDraftBody = body
+        toastMessage = "草稿已存到本机"
+        destination = AppDestination.HOME
+    }
+
+    fun clearLocalDraft() {
+        savedDraftTitle = ""
+        savedDraftBody = ""
+    }
+
     /** 发布页顶部的类型切换：保留已填内容，悬赏自动切换到吃瓜情报局。 */
     fun changePublishKind(kind: PostKind) {
         val draft = publishDraft
         val newCommunity = when {
             kind == PostKind.BOUNTY -> "c_gossip"
             draft.communityId == "c_gossip" && draft.kind == PostKind.BOUNTY ->
-                state.communities.firstOrNull { it.id in state.joinedCommunityIds && it.id != "c_gossip" }?.id ?: "c_pad"
+                state.communities.firstOrNull { it.id in state.joinedCommunityIds && it.id != "c_gossip" }?.id ?: "c_resource"
             else -> draft.communityId
         }
         publishDraft = draft.copy(

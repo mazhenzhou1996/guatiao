@@ -14,7 +14,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:label="${appLabel}"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="portrait"
             android:theme="@style/Theme.TabletCommunity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

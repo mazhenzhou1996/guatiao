@@ -12,6 +12,11 @@ import java.time.LocalDate
  */
 class CommunityEngine {
 
+    companion object {
+        /** 文字卡片最多生成多少页封面（每页 8 字 × 5 行 = 40 字）。 */
+        const val MAX_COVER_PAGES = 8
+    }
+
     fun dispatch(
         state: AppState,
         action: CommunityAction,
@@ -124,6 +129,7 @@ class CommunityEngine {
             replyToAuthor = action.replyToAuthor?.trim()?.takeIf { it.isNotEmpty() },
             isTestData = true
         )
+
         val updatedPost = post.copy(comments = post.comments + comment)
         val newState = state.copy(
             posts = state.posts.map { if (it.id == post.id) updatedPost else it },
@@ -203,7 +209,12 @@ class CommunityEngine {
 
         val gen = IdGen(state.nextSeq)
         val me = state.currentUser()
-        val postId = gen.next("p")
+        // 双保险：即使历史数据的自增游标落后于已有 id，也不会生成重复帖子 id（重复 key 会导致列表崩溃）。
+        val existingPostIds = state.posts.mapTo(HashSet()) { it.id }
+        var postId = gen.next("p")
+        while (postId in existingPostIds) {
+            postId = gen.next("p")
+        }
 
         // 统一社群加入与发帖：向未加入的社群发帖时自动加入。
         val autoJoined = !state.isJoined(community.id)
@@ -235,13 +246,30 @@ class CommunityEngine {
         }
 
         val media = when (rawDraft.kind) {
-            PostKind.IMAGE_TEXT -> listOf(
-                PostMedia(
-                    palette = rawDraft.coverPalette.coerceIn(0, 7),
-                    label = rawDraft.coverLabel.trim().ifBlank { "本机测试配图" }.take(24),
-                    testPlaceholder = true
-                )
-            )
+            PostKind.IMAGE_TEXT -> {
+                // 文字卡片：正文按“每行 8 字、每页 5 行”切好页后逐页生成，详情页可以用条点左右翻页看完全部文字。
+                val pages = rawDraft.coverPages
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .take(MAX_COVER_PAGES)
+                if (pages.isEmpty()) {
+                    listOf(
+                        PostMedia(
+                            palette = rawDraft.coverPalette.coerceIn(0, 7),
+                            label = rawDraft.coverLabel.trim().ifBlank { "本机测试配图" }.take(24),
+                            testPlaceholder = true
+                        )
+                    )
+                } else {
+                    pages.map { page ->
+                        PostMedia(
+                            palette = rawDraft.coverPalette.coerceIn(0, 7),
+                            label = page.take(120),
+                            testPlaceholder = true
+                        )
+                    }
+                }
+            }
             else -> emptyList()
         }
 

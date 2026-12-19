@@ -12,61 +12,98 @@ object SeedData {
     private const val HOUR = 60 * MINUTE
     private const val DAY = 24 * HOUR
 
+    /** 社区的完整定义：种子数据与旧数据迁移共用，保证只有瓜条社区 / 吃瓜 / 资源 / 羊毛。 */
+    fun baselineCommunities(): List<Community> = listOf(
+        Community(
+            id = "c_all",
+            name = "瓜条社区",
+            slogan = "所有帖子都在这里",
+            description = "瓜条社区汇总全部帖子，吃瓜、资源、羊毛的内容都会出现在这里。",
+            memberCount = 4200,
+            palette = 0,
+            iconKey = "all",
+            tags = listOf("全部", "综合")
+        ),
+        Community(
+            id = "c_gossip",
+            name = "吃瓜",
+            slogan = "只聊公开信息，悬赏有据可查",
+            description = "吃瓜悬赏专属社区。发布悬赏需冻结瓜子，采纳投稿后自动结算。",
+            memberCount = 1503,
+            palette = 3,
+            iconKey = "gossip",
+            tags = listOf("悬赏", "核实", "资讯")
+        ),
+        Community(
+            id = "c_resource",
+            name = "资源",
+            slogan = "模板、源码、工具都在这里",
+            description = "分享笔记模板、场景参数、源码包与工具清单的资源社区。",
+            memberCount = 1720,
+            palette = 2,
+            iconKey = "code",
+            tags = listOf("模板", "源码", "工具")
+        ),
+        Community(
+            id = "c_wool",
+            name = "羊毛",
+            slogan = "优惠、补贴、低价都在这",
+            description = "分享官方优惠、活动补贴与低价入口的羊毛社区，只发可核实的公开信息。",
+            memberCount = 860,
+            palette = 1,
+            iconKey = "bolt",
+            tags = listOf("优惠", "补贴", "低价")
+        )
+    )
+
+    /** 羊毛社区的种子帖，首次初始化与旧数据补齐共用。 */
+    fun baselineWoolPosts(now: Long): List<Post> = listOf(
+        Post(
+            id = "p_3101",
+            kind = PostKind.IMAGE_TEXT,
+            communityId = "c_wool",
+            authorId = "u_azhao",
+            authorName = "阿照不加糖",
+            title = "本周可叠加的三张券，先领再买",
+            content = "整理了一下这周能叠加使用的优惠：平台券、店铺券和支付立减，下单前按顺序领一遍，同类商品普遍能再低一档。\n\n注意看清有效期和使用门槛，过期就自动作废了。",
+            tags = listOf("羊毛", "优惠券", "叠加"),
+            createdAt = now - 3 * HOUR,
+            media = listOf(PostMedia(palette = 3, label = "内测配图 · 优惠叠加顺序")),
+            likes = 128,
+            favorites = 96
+        ),
+        Post(
+            id = "p_3102",
+            kind = PostKind.IMAGE_TEXT,
+            communityId = "c_wool",
+            authorId = "u_xia",
+            authorName = "夏木同学",
+            title = "配件清仓价，我买了这三样",
+            content = "平板支架、保护套、触控笔这三样最近都在清仓，价格比平时低不少。\n\n支架选可调角度的更稳，保护套优先看磁吸是否牢固，笔记得确认兼容型号。",
+            tags = listOf("羊毛", "配件", "清仓"),
+            createdAt = now - 8 * HOUR,
+            likes = 74,
+            favorites = 52
+        ),
+        Post(
+            id = "p_3103",
+            kind = PostKind.IMAGE_TEXT,
+            communityId = "c_wool",
+            authorId = "u_lin",
+            authorName = "林檎同学",
+            title = "会员年卡半价，值不值得囤",
+            content = "年卡打五折，折算下来每月比按月订阅便宜一半。如果确定会用满一年可以囤，用不满的话按月更划算。",
+            tags = listOf("羊毛", "会员", "年卡"),
+            createdAt = now - 1 * DAY,
+            likes = 61,
+            favorites = 44
+        )
+    )
+
     fun seed(now: Long, today: LocalDate): AppState {
         val yesterday = today.minusDays(1)
 
-        val communities = listOf(
-            Community(
-                id = "c_pad",
-                name = "小米平板内测圈",
-                slogan = "平板生产力与玩机交流",
-                description = "专注小米平板系统体验、配件与横屏应用讨论的内测社群。",
-                memberCount = 1286,
-                palette = 0,
-                iconKey = "tablet",
-                tags = listOf("系统体验", "配件", "横屏应用")
-            ),
-            Community(
-                id = "c_photo",
-                name = "影像创作社",
-                slogan = "记录光影，也分享参数",
-                description = "分享平板摄影、修图与短视频创作过程的内测创作社群。",
-                memberCount = 942,
-                palette = 1,
-                iconKey = "camera",
-                tags = listOf("摄影", "修图", "延时")
-            ),
-            Community(
-                id = "c_efficiency",
-                name = "效率研究所",
-                slogan = "让平板成为第二块生产力屏幕",
-                description = "交流笔记、模板、分屏工作流与学习方法的效率社群。",
-                memberCount = 771,
-                palette = 2,
-                iconKey = "bolt",
-                tags = listOf("模板", "笔记", "工作流")
-            ),
-            Community(
-                id = "c_gossip",
-                name = "吃瓜情报局",
-                slogan = "只聊公开信息，悬赏有据可查",
-                description = "吃瓜悬赏专属社群。发布悬赏需冻结瓜子，采纳投稿后自动结算。",
-                memberCount = 1503,
-                palette = 3,
-                iconKey = "gossip",
-                tags = listOf("悬赏", "核实", "资讯")
-            ),
-            Community(
-                id = "c_code",
-                name = "玩机开发组",
-                slogan = "Compose、刷机与自动化",
-                description = "面向平板开发者和玩机爱好者的技术交流社群。",
-                memberCount = 608,
-                palette = 4,
-                iconKey = "code",
-                tags = listOf("Compose", "自动化", "刷机")
-            )
-        )
+        val communities = baselineCommunities()
 
         val users = listOf(
             UserProfile(
@@ -146,7 +183,7 @@ object SeedData {
             Post(
                 id = "p_1001",
                 kind = PostKind.IMAGE_TEXT,
-                communityId = "c_pad",
+                communityId = "c_resource",
                 authorId = "u_lin",
                 authorName = "林檎同学",
                 title = "小米平板横屏桌面这样排，效率真的会翻倍",
@@ -240,7 +277,7 @@ object SeedData {
             Post(
                 id = "p_1002",
                 kind = PostKind.IMAGE_TEXT,
-                communityId = "c_photo",
+                communityId = "c_resource",
                 authorId = "u_azhao",
                 authorName = "阿照不加糖",
                 title = "周末扫街：用平板直接修图的 3 个参数",
@@ -275,7 +312,7 @@ object SeedData {
             Post(
                 id = "p_1003",
                 kind = PostKind.QUESTION,
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 authorId = "u_momo",
                 authorName = "莫莫的效率桌",
                 title = "提问：分屏记笔记时，手写延迟怎么降到最低？",
@@ -315,7 +352,7 @@ object SeedData {
             Post(
                 id = "p_1004",
                 kind = PostKind.IMAGE_TEXT,
-                communityId = "c_pad",
+                communityId = "c_resource",
                 authorId = "u_keke",
                 authorName = "可可写代码",
                 title = "平板实测短片：三窗口同时开文档、浏览器和画板",
@@ -349,7 +386,7 @@ object SeedData {
             Post(
                 id = "p_1005",
                 kind = PostKind.IMAGE_TEXT,
-                communityId = "c_photo",
+                communityId = "c_resource",
                 authorId = "u_azhao",
                 authorName = "阿照不加糖",
                 title = "一镜到底：平板拍延时摄影的桌面布置",
@@ -374,7 +411,7 @@ object SeedData {
             Post(
                 id = "p_1006",
                 kind = PostKind.QUESTION,
-                communityId = "c_pad",
+                communityId = "c_resource",
                 authorId = "u_xia",
                 authorName = "夏木同学",
                 title = "提问：预算 300 内，平板键盘选原装还是第三方？",
@@ -405,7 +442,7 @@ object SeedData {
             Post(
                 id = "p_1007",
                 kind = PostKind.IMAGE_TEXT,
-                communityId = "c_photo",
+                communityId = "c_resource",
                 authorId = "u_azhao",
                 authorName = "阿照不加糖",
                 title = "平板绘画延时：从线稿到成图的三小时",
@@ -506,7 +543,7 @@ object SeedData {
             Post(
                 id = "p_3001",
                 kind = PostKind.RESOURCE,
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 authorId = "u_momo",
                 authorName = "莫莫的效率桌",
                 title = "平板横屏效率模板包：日程 / 项目 / 复盘",
@@ -520,7 +557,7 @@ object SeedData {
             Post(
                 id = "p_3002",
                 kind = PostKind.RESOURCE,
-                communityId = "c_photo",
+                communityId = "c_resource",
                 authorId = "u_azhao",
                 authorName = "阿照不加糖",
                 title = "胶片感调色预设 · 平板修图测试包",
@@ -534,7 +571,7 @@ object SeedData {
             Post(
                 id = "p_3003",
                 kind = PostKind.RESOURCE,
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 authorId = "u_xia",
                 authorName = "夏木同学",
                 title = "期末复习手写笔记模板（免费测试版）",
@@ -558,7 +595,7 @@ object SeedData {
             Post(
                 id = "p_3004",
                 kind = PostKind.RESOURCE,
-                communityId = "c_code",
+                communityId = "c_resource",
                 authorId = "u_keke",
                 authorName = "可可写代码",
                 title = "Compose 平板三栏布局拆解（内测源码包）",
@@ -572,7 +609,7 @@ object SeedData {
             Post(
                 id = "p_3005",
                 kind = PostKind.RESOURCE,
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 authorId = "u_momo",
                 authorName = "莫莫的效率桌",
                 title = "周计划手账模板 · 极简版",
@@ -582,8 +619,9 @@ object SeedData {
                 likes = 41,
                 favorites = 30,
                 refId = "r_3005"
-            )
+            ),
         )
+        posts += baselineWoolPosts(now)
 
         // 为每个社区补充一批内测样本帖，保证社区内列表有足够内容浏览与滚动。
         run {
@@ -800,7 +838,7 @@ object SeedData {
                 postId = "p_3001",
                 authorId = "u_momo",
                 authorName = "莫莫的效率桌",
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 title = "平板横屏效率模板包：日程 / 项目 / 复盘",
                 category = "效率模板",
                 price = 39,
@@ -827,7 +865,7 @@ object SeedData {
                 postId = "p_3002",
                 authorId = "u_azhao",
                 authorName = "阿照不加糖",
-                communityId = "c_photo",
+                communityId = "c_resource",
                 title = "胶片感调色预设 · 平板修图测试包",
                 category = "设计素材",
                 price = 29,
@@ -854,7 +892,7 @@ object SeedData {
                 postId = "p_3003",
                 authorId = "u_xia",
                 authorName = "夏木同学",
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 title = "期末复习手写笔记模板（免费测试版）",
                 category = "学习笔记",
                 price = 0,
@@ -881,7 +919,7 @@ object SeedData {
                 postId = "p_3004",
                 authorId = "u_keke",
                 authorName = "可可写代码",
-                communityId = "c_code",
+                communityId = "c_resource",
                 title = "Compose 平板三栏布局拆解（内测源码包）",
                 category = "开发源码",
                 price = 59,
@@ -908,7 +946,7 @@ object SeedData {
                 postId = "p_3005",
                 authorId = "u_momo",
                 authorName = "莫莫的效率桌",
-                communityId = "c_efficiency",
+                communityId = "c_resource",
                 title = "周计划手账模板 · 极简版",
                 category = "效率模板",
                 price = 19,
@@ -1106,8 +1144,9 @@ object SeedData {
             ledger = ledger,
             messages = messages,
             followedUserIds = setOf("u_lin", "u_azhao", "u_momo"),
-            joinedCommunityIds = setOf("c_pad", "c_photo", "c_gossip", "c_code", "c_efficiency"),
-            nextSeq = 2000L,
+            joinedCommunityIds = setOf("c_gossip", "c_resource"),
+            // 自增游标：必须高于种子数据里出现过的全部 id 序号（p_3001 等），否则新内容会撞 id。
+            nextSeq = 4000L,
             isTestData = true
         )
     }

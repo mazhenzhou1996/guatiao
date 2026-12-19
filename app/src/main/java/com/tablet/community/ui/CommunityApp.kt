@@ -1,5 +1,6 @@
 package com.tablet.community.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
@@ -24,7 +26,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,8 @@ import com.tablet.community.core.HomeTab
 @Composable
 fun CommunityApp(vm: CommunityViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
+    // 点击底栏红色「+」后弹出的发布入口菜单（仿小红书：从相册选择 / 相机 / 写文字 / 取消）
+    var plusSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(vm.toastNonce) {
         val message = vm.toastMessage ?: return@LaunchedEffect
@@ -65,22 +72,25 @@ fun CommunityApp(vm: CommunityViewModel) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (vm.destination) {
                     AppDestination.HOME -> HomeScreen(vm)
-                    // 集市 / + / 消息 的页面内容已清空，仅保留底栏入口，后续再逐步开发。
+                    // 发帖页：社区内右下角「+」进入，可发布图文 / 提问 / 悬赏 / 资源。
+                    AppDestination.PUBLISH -> PublishScreen(vm)
+                    // 大集 / 消息 的页面内容已清空，仅保留底栏入口，后续再逐步开发。
                     AppDestination.MARKET,
-                    AppDestination.PUBLISH,
                     AppDestination.MESSAGES -> EmptySection()
-                    // “我”页为空白占位，底部常显版本号，便于区分每次安装的构建。
-                    AppDestination.PROFILE -> EmptySection(
-                        footer = "瓜条 v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}"
-                    )
+                    // “我”页：仿小红书个人主页布局（资料头部 + 笔记/评论/收藏/赞过）。
+                    AppDestination.PROFILE -> ProfileScreen(vm)
                 }
             }
-            // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留集市 / 消息 / 我。
-            HomeBottomBar(
-                vm = vm,
-                communityMode = vm.destination == AppDestination.HOME &&
-                    vm.homeTab == HomeTab.COMMUNITY
-            )
+            // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留大集 / 消息 / 我。
+            // 发布页（写文字流程）为全屏沉浸页，不显示底栏。
+            if (vm.destination != AppDestination.PUBLISH) {
+                HomeBottomBar(
+                    vm = vm,
+                    communityMode = vm.destination == AppDestination.HOME &&
+                        vm.homeTab == HomeTab.COMMUNITY,
+                    onPublishClick = { plusSheet = true }
+                )
+            }
         }
 
         SnackbarHost(
@@ -98,6 +108,22 @@ fun CommunityApp(vm: CommunityViewModel) {
             )
         }
 
+        // 发布入口弹层打开时，返回键先关闭弹层
+        if (plusSheet) {
+            BackHandler { plusSheet = false }
+        }
+
+        // 社区频道的返回层级：社区内部 → 社区主页 → 发现页。
+        if (vm.destination == AppDestination.HOME && vm.homeTab == HomeTab.COMMUNITY) {
+            BackHandler {
+                if (vm.channelCommunityId != null) {
+                    vm.selectChannelCommunity(null)
+                } else {
+                    vm.selectHomeTab(HomeTab.DISCOVER)
+                }
+            }
+        }
+
         DetailOverlay(vm)
 
         // 社区页：从详情页的社区卡片进入，铺满整屏
@@ -109,7 +135,89 @@ fun CommunityApp(vm: CommunityViewModel) {
         if (vm.reportVisible) {
             ReportPage(vm)
         }
+
+        // 底栏「+」发布入口菜单（小红书底部弹层样式）
+        if (plusSheet) {
+            PlusPublishSheet(
+                onDismiss = { plusSheet = false },
+                onPickAlbum = {
+                    plusSheet = false
+                    vm.startCompose()
+                },
+                onCamera = {
+                    plusSheet = false
+                    vm.startCompose()
+                },
+                onWriteText = {
+                    plusSheet = false
+                    vm.startCompose()
+                }
+            )
+        }
     }
+}
+
+/** 仿小红书「+」入口底部弹层：从相册选择 / 相机（拍摄与直播） / 写文字 / 取消。 */
+@Composable
+private fun PlusPublishSheet(
+    onDismiss: () -> Unit,
+    onPickAlbum: () -> Unit,
+    onCamera: () -> Unit,
+    onWriteText: () -> Unit
+) {
+    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 半透明遮罩，点击关闭
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x66000000))
+                .noRippleClickable(onClick = onDismiss)
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .background(Color.White)
+        ) {
+            SheetItem(text = "从相册选择", onClick = onPickAlbum)
+            SheetDivider()
+            SheetItem(text = "相机", onClick = onCamera)
+            SheetDivider()
+            SheetItem(text = "写文字", onClick = onWriteText)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .background(Color(0xFFF5F5F5))
+            )
+            SheetItem(text = "取消", onClick = onDismiss)
+        }
+    }
+}
+
+@Composable
+private fun SheetItem(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .noRippleClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = text, color = Ink, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun SheetDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(0.6.dp)
+            .background(Color(0xFFEDEDED))
+    )
 }
 
 /** 尚未开发的空白页面：白底无内容，只保留底部导航；footer 用于展示版本号等辅助信息。 */
@@ -134,11 +242,15 @@ private fun EmptySection(footer: String? = null) {
 }
 
 /**
- * 白色固定底栏：首页 / 集市 / 圆形红底 + / 消息 / 我。
+ * 白色固定底栏：首页 / 大集 / 圆形红底 + / 消息 / 我。
  * 四个文字入口不配图标，按等宽五等分排布。
  */
 @Composable
-private fun HomeBottomBar(vm: CommunityViewModel, communityMode: Boolean = false) {
+private fun HomeBottomBar(
+    vm: CommunityViewModel,
+    communityMode: Boolean = false,
+    onPublishClick: () -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -151,15 +263,16 @@ private fun HomeBottomBar(vm: CommunityViewModel, communityMode: Boolean = false
                 .height(50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (!communityMode) {
-                BottomTextItem(
-                    label = "首页",
-                    selected = vm.destination == AppDestination.HOME,
-                    onClick = { vm.navigateTo(AppDestination.HOME) }
-                )
-            }
             BottomTextItem(
-                label = "集市",
+                label = "首页",
+                selected = vm.destination == AppDestination.HOME && vm.homeTab != HomeTab.COMMUNITY,
+                onClick = {
+                    vm.selectHomeTab(HomeTab.DISCOVER)
+                    vm.navigateTo(AppDestination.HOME)
+                }
+            )
+            BottomTextItem(
+                label = "大集",
                 selected = vm.destination == AppDestination.MARKET,
                 onClick = { vm.navigateTo(AppDestination.MARKET) }
             )
@@ -170,21 +283,36 @@ private fun HomeBottomBar(vm: CommunityViewModel, communityMode: Boolean = false
                         .fillMaxHeight(),
                     contentAlignment = Alignment.Center
                 ) {
+                    // 小红书式发布按钮：红色圆角矩形 + 白色细线「+」
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF3B30))
-                            .noRippleClickable { vm.startCompose() },
+                            .width(46.dp)
+                            .height(31.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFF2442))
+                            .noRippleClickable { onPublishClick() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "+",
-                            color = Color.White,
-                            fontSize = 25.sp,
-                            lineHeight = 25.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+                            val stroke = 2.2.dp.toPx()
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val half = size.width * 0.36f
+                            drawLine(
+                                color = Color.White,
+                                start = androidx.compose.ui.geometry.Offset(cx - half, cy),
+                                end = androidx.compose.ui.geometry.Offset(cx + half, cy),
+                                strokeWidth = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color.White,
+                                start = androidx.compose.ui.geometry.Offset(cx, cy - half),
+                                end = androidx.compose.ui.geometry.Offset(cx, cy + half),
+                                strokeWidth = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        }
                     }
                 }
             }

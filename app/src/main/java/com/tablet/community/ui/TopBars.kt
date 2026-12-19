@@ -137,15 +137,6 @@ fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
                 .padding(horizontal = 28.dp)
         ) {
             val searchWidth: Dp = if (maxWidth < 860.dp) 220.dp else 280.dp
-            if (vm.homeTab == HomeTab.COMMUNITY) {
-                Text(
-                    text = "社区关注",
-                    color = Ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-            }
             Row(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -156,7 +147,13 @@ fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .noRippleClickable { vm.selectHomeTab(tab) }
+                            .noRippleClickable {
+                                if (tab == HomeTab.COMMUNITY) {
+                                    vm.openCommunityHome()
+                                } else {
+                                    vm.selectHomeTab(tab)
+                                }
+                            }
                             .padding(horizontal = 2.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -248,7 +245,7 @@ fun MarketTopBar(vm: CommunityViewModel) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "集市",
+                        text = "大集",
                         color = Ink,
                         fontSize = 22.sp,
                         lineHeight = 28.sp,

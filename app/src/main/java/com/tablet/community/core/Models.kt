@@ -24,20 +24,20 @@ enum class PostKind(val label: String) {
 enum class HomeTab(val label: String) {
     FOLLOW("关注"),
     DISCOVER("发现"),
-    COMMUNITY("社区"),
-    QA("问答")
+    COMMUNITY("社区")
 }
 
 enum class DiscoverTab(val label: String) {
     RECOMMEND("推荐"),
     HOT("热点"),
     GOSSIP("吃瓜"),
-    RESOURCE("资源")
+    RESOURCE("资源"),
+    WOOL("羊毛")
 }
 
 enum class AppDestination(val label: String) {
     HOME("首页"),
-    MARKET("集市"),
+    MARKET("大集"),
     PUBLISH("发布"),
     MESSAGES("消息"),
     PROFILE("我的")
@@ -311,6 +311,10 @@ data class AppState(
     )
     fun isJoined(communityId: String): Boolean = communityId in joinedCommunityIds
     fun isFollowing(userId: String): Boolean = userId in followedUserIds
+
+    /** 帖子的「最后回复时间」：没人回复时取发帖时间。 */
+    fun lastReplyAt(post: Post): Long =
+        maxOf(post.createdAt, post.comments.maxOfOrNull { it.createdAt } ?: 0L)
     fun purchaseFor(resourceId: String, userId: String = ME_ID): Purchase? =
         purchases.firstOrNull { it.resourceId == resourceId && it.buyerId == userId }
     fun reviewFor(resourceId: String, userId: String = ME_ID): Review? =

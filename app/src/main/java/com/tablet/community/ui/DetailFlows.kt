@@ -64,7 +64,7 @@ fun ResourceDetailPanel(vm: CommunityViewModel, resourceId: String) {
             EmptyState(
                 icon = Icons.Rounded.Info,
                 title = "这个资源不存在",
-                body = "可能已被清除，回到集市选择其他原创资源。"
+                body = "可能已被清除，回到大集选择其他原创资源。"
             )
         }
         return
@@ -827,6 +827,20 @@ private fun ReviewForm(
 
 @Composable
 fun BountyDetailPanel(vm: CommunityViewModel, bountyId: String) {
+    // 悬赏功能暂未开放：即使从消息里点到悬赏，也只提示暂未开放
+    PanelScaffold(title = "吃瓜悬赏", onClose = vm::closeDetail) {
+        EmptyState(
+            icon = Icons.Rounded.Lock,
+            title = "悬赏暂未开放",
+            body = "该功能暂时不开放。"
+        )
+    }
+}
+
+/** 原悬赏详情流程（暂时保留代码，不开放入口）。 */
+@Suppress("unused")
+@Composable
+private fun BountyDetailPanelLegacy(vm: CommunityViewModel, bountyId: String) {
     val state = vm.state
     val bounty = state.bounty(bountyId)
     if (bounty == null) {

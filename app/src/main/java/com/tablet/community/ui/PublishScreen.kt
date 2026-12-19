@@ -1,779 +1,1980 @@
 package com.tablet.community.ui
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tablet.community.CommunityViewModel
-import com.tablet.community.core.MIN_BOUNTY_REWARD
 import com.tablet.community.core.PostKind
-import com.tablet.community.core.PublishDraft
-import com.tablet.community.core.RESOURCE_CATEGORIES
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
-@Composable
-private fun kindIcon(kind: PostKind): ImageVector = when (kind) {
-    PostKind.IMAGE_TEXT -> Icons.Rounded.Image
-    PostKind.QUESTION -> Icons.Rounded.HelpOutline
-    PostKind.BOUNTY -> Icons.Rounded.Whatshot
-    PostKind.RESOURCE -> Icons.Rounded.Storefront
-}
-
-@Composable
-private fun kindHint(kind: PostKind): String = when (kind) {
-    PostKind.IMAGE_TEXT -> "图文可附一段测试视频；配图由 Compose 本地绘制为测试占位。发布到未加入的社群时会自动加入。"
-    PostKind.QUESTION -> "提问帖不带视频；发布后进入推荐、关注与搜索，机友可以在右侧详情评论互动。"
-    PostKind.BOUNTY -> "悬赏固定发布到「吃瓜情报局」并立即冻结瓜子。采纳投稿后结算；可退回投稿；撤回悬赏则全额退回冻结瓜子。仅限瓜子，不支持现金。"
-    PostKind.RESOURCE -> "原创资源先公开预览要点；用户测试支付或免费领取后得到交付凭证与交付内容，并可完成已购评价。"
-}
-
-@Composable
-private fun kindSubtitle(kind: PostKind): String = when (kind) {
-    PostKind.IMAGE_TEXT -> "可带视频"
-    PostKind.QUESTION -> "求助答疑"
-    PostKind.BOUNTY -> "冻结瓜子"
-    PostKind.RESOURCE -> "原创资源"
-}
-
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 发布页：完整复刻小红书「写文字」发布路径。
+ *
+ * 第一步 写想法（薄荷渐变 + 大引号卡片 + 写长文入口）→
+ * 第二步 预览（3:4 大卡片 + 换搭配风格缩略图 + 选一个喜欢的卡片 / 下一步）→
+ * 第三步 发布笔记（图片缩略图 + 添加标题 + 展开说说 + 话题 / 社区 / 网盘链接 + 存草稿 / 发布笔记）。
+ */
 @Composable
 fun PublishScreen(vm: CommunityViewModel) {
-    val draft = vm.publishDraft
-    val state = vm.state
-
-    // 标签输入保留原始文本，避免输入空格时被立即拆分导致无法输入第二个标签。
-    var tagsInput by rememberSaveable { mutableStateOf(draft.tags.joinToString(" ")) }
-    val parsedTags = remember(tagsInput) {
-        tagsInput.split(Regex("[\\s,，、#]+")).map { it.trim() }.filter { it.isNotEmpty() }
+    var step by remember { mutableIntStateOf(0) }
+    var draftText by remember { mutableStateOf(vm.savedDraftBody) }
+    var title by remember { mutableStateOf(vm.savedDraftTitle) }
+    var summary by remember { mutableStateOf("") }
+    var topicInput by remember { mutableStateOf("") }
+    val topics = remember { mutableStateListOf<String>() }
+    // 社区默认选「全部」，也就是发布到瓜条社区。
+    var communityId by remember { mutableStateOf("c_all") }
+    var linkInput by remember { mutableStateOf("") }
+    val links = remember { mutableStateListOf<String>() }
+    var style by remember { mutableIntStateOf(0) }
+    var styleVariant by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // 图片：本机相册多选，最多 9 张，只在编辑页预览。
+    val images = remember { mutableStateListOf<Uri>() }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        uris.forEach { uri ->
+            if (images.size < 9 && !images.contains(uri)) images.add(uri)
+        }
     }
-    val selectedCommunity = state.community(
-        if (draft.kind == PostKind.BOUNTY) "c_gossip" else draft.communityId
-    )
+
+    val communities = vm.state.communities
+    // 话题联想词库：社区帖子已有标签 + 常用词。
+    val topicSuggestions = remember(vm.state.posts) {
+        (
+            vm.state.posts.flatMap { it.tags } +
+                listOf("吃瓜", "资源", "羊毛", "内测", "推荐", "求助", "分享", "避坑", "开箱", "教程", "活动", "讨论")
+            ).map { it.trim().removePrefix("#") }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    // 封面的文字只认第一步写的「想法」，展开说说另写。
+    val coverText = draftText.ifBlank { "" }
+    // 封面按“每行 8 字、每页 5 行”排版，写不完的自动排到下一页。
+    val coverPageList = remember(coverText) { coverPagesOf(coverText) }
+    var coverPage by remember { mutableIntStateOf(0) }
+    LaunchedEffect(coverPageList) {
+        if (coverPage > coverPageList.lastIndex) coverPage = 0
+    }
 
     fun submit() {
-        val prepared = vm.publishDraft.copy(tags = parsedTags)
-        vm.updateDraft(prepared)
+        // 标题只认用户自己填的内容，不拿正文顶替。
+        val finalTitle = title.trim()
+        val finalBody = summary.trim().ifBlank { draftText.trim() }
+        val message = when {
+            finalTitle.isBlank() -> "请输入标题"
+            finalTitle.length < 4 -> "标题至少 4 个字"
+            finalTitle.length > 60 -> "标题不能超过 60 个字"
+            finalBody.length < 10 -> "正文至少 10 个字，再多写一点"
+            finalBody.length > 3000 -> "正文不能超过 3000 个字"
+            communityId.isBlank() -> "先选择一个社区"
+            else -> null
+        }
+        error = message
+        if (message != null) return
+        vm.updateDraft(
+            vm.publishDraft.copy(
+                kind = PostKind.IMAGE_TEXT,
+                communityId = communityId,
+                title = finalTitle,
+                content = buildString {
+                    append(finalBody)
+                    links.forEach { append("\n\n网盘链接：$it") }
+                },
+                tags = topics.toList(),
+                videoTitle = "",
+                coverPalette = style,
+                coverLabel = finalTitle.take(24),
+                coverPages = coverPagesOf(coverText)
+            )
+        )
+        vm.clearLocalDraft()
         vm.publish()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Cream)) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .widthIn(max = 760.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 100.dp)
-        ) {
-            // 页头
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("发布", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                TestBadge("统一发布 · 仅四种类型")
-                Spacer(Modifier.weight(1f))
-                TestBadge("写入本地测试数据", background = GreenSoft, foreground = Green)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "选择类型 → 填写内容 → 发布后自动回流到对应频道并打开右侧详情。",
-                color = InkFaint,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
-            Spacer(Modifier.height(13.dp))
+    // 错误提示 2 秒后自动消失（整屏居中的大字提示）
+    LaunchedEffect(error) {
+        if (error != null) {
+            delay(2000)
+            error = null
+        }
+    }
 
-            // 类型选择：仅 图文 / 提问 / 悬赏 / 资源
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PostKind.entries.forEach { kind ->
-                    val selected = draft.kind == kind
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) Ink else CardWhite)
-                            .border(
-                                1.dp,
-                                if (selected) Ink else Line,
-                                RoundedCornerShape(16.dp)
-                            )
-                            .clickable { vm.changePublishKind(kind) }
-                            .padding(horizontal = 4.dp, vertical = 11.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = kindIcon(kind),
-                            contentDescription = null,
-                            tint = if (selected) OrangeLight else InkSoft,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = kind.label,
-                            color = if (selected) Color.White else Ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            text = kindSubtitle(kind),
-                            color = if (selected) Color.White.copy(alpha = 0.62f) else InkFaint,
-                            fontSize = 10.sp,
-                            maxLines = 1
-                        )
-                    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (step) {
+            0 -> WriteThoughtStep(
+                text = draftText,
+                onTextChange = { if (it.length <= 3000) draftText = it },
+                onClose = { vm.closePublish() },
+                onNext = {
+                    error = null
+                    step = 1
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            NoticeCard(
-                title = "「${draft.kind.label}」发布说明",
-                body = kindHint(draft.kind),
-                icon = Icons.Rounded.Info,
-                background = OrangeSoft.copy(alpha = 0.72f),
-                foreground = OrangeDeep
             )
-            Spacer(Modifier.height(12.dp))
-
-            // 社群选择（悬赏固定为吃瓜情报局）
-            FormCard(title = "发布到社群", subtitle = if (draft.kind == PostKind.BOUNTY) "吃瓜悬赏专属社群" else "可发布到任意内测社群") {
-                if (draft.kind == PostKind.BOUNTY) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SoftIconBadge(
-                            icon = Icons.Rounded.Whatshot,
-                            background = Orange,
-                            foreground = Color.White,
-                            size = 38.dp,
-                            iconSize = 20.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("吃瓜情报局", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
-                                TestBadge("悬赏固定社群", background = OrangeSoft, foreground = OrangeDeep)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "只聊公开信息，悬赏有据可查 · 单独冻结与结算",
-                                color = InkFaint,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp
-                            )
-                        }
+            1 -> PreviewStyleStep(
+                pages = coverPageList,
+                page = coverPage,
+                onPageChange = { coverPage = it },
+                style = style,
+                variant = styleVariant,
+                onSelectStyle = { index ->
+                    if (style == index) {
+                        styleVariant = (styleVariant + 1) % 2
+                    } else {
+                        style = index
+                        styleVariant = 0
                     }
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        state.communities.forEach { community ->
-                            FilterChipPill(
-                                text = community.name,
-                                selected = draft.communityId == community.id,
-                                onClick = { vm.updateDraft(draft.copy(communityId = community.id)) }
-                            )
-                        }
-                    }
-                }
-                if (selectedCommunity != null) {
-                    val joined = state.isJoined(selectedCommunity.id)
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color(0xFFF8F6F2))
-                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        InitialAvatar(
-                            name = selectedCommunity.name,
-                            palette = selectedCommunity.palette,
-                            size = 28.dp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = selectedCommunity.slogan,
-                                color = Ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${selectedCommunity.memberCount} 成员（测试计数）· ${selectedCommunity.tags.joinToString(" / ")}",
-                                color = InkFaint,
-                                fontSize = 10.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        if (joined) {
-                            TestBadge("已加入", GreenSoft, Green)
+                },
+                onBack = { step = 0 },
+                onNext = { step = 2 }
+            )
+            else -> PublishMetaStep(
+                title = title,
+                onTitleChange = { if (it.length <= 60) title = it },
+                summary = summary,
+                onSummaryChange = { if (it.length <= 3000) summary = it },
+                topicInput = topicInput,
+                onTopicInputChange = { topicInput = it },
+                topics = topics,
+                onAddTopic = { raw ->
+                    val clean = raw.trim().removePrefix("#").trim().take(12)
+                    if (clean.isNotEmpty() && topics.none { it == clean }) {
+                        if (topics.size < 4) {
+                            topics.add(clean)
+                            error = null
                         } else {
-                            TestBadge("发布后自动加入", OrangeSoft, OrangeDeep)
+                            error = "最多添加 4 个话题"
                         }
                     }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // 基本信息
-            FormCard(title = "基本信息", subtitle = "标题与正文会写入本地持久化数据，并标注「本机测试」") {
-                AppTextField(
-                    label = "标题",
-                    value = draft.title,
-                    onValueChange = { vm.updateDraft(draft.copy(title = it)) },
-                    hint = when (draft.kind) {
-                        PostKind.IMAGE_TEXT -> "例如：我的平板横屏桌面分享（内测）"
-                        PostKind.QUESTION -> "例如：分屏记笔记时手写延迟怎么降低？"
-                        PostKind.BOUNTY -> "例如：求核实某型号平板新品发布时间"
-                        PostKind.RESOURCE -> "例如：平板横屏周计划模板（内测原创）"
-                    },
-                    maxChars = 60,
-                    showCounter = true,
-                    supporting = "4-60 个字"
-                )
-                Spacer(Modifier.height(12.dp))
-                AppTextField(
-                    label = when (draft.kind) {
-                        PostKind.RESOURCE -> "资源介绍"
-                        PostKind.BOUNTY -> "悬赏说明"
-                        else -> "正文"
-                    },
-                    value = draft.content,
-                    onValueChange = { vm.updateDraft(draft.copy(content = it)) },
-                    hint = when (draft.kind) {
-                        PostKind.RESOURCE -> "说明资源包含什么、适合谁使用、更新了什么…"
-                        PostKind.BOUNTY -> "说清楚要核实或征集什么、对投稿的要求与判断标准…"
-                        else -> "分享你的经验、问题细节或测试过程…"
-                    },
-                    singleLine = false,
-                    minLines = 5,
-                    maxChars = 3000,
-                    supporting = "至少 10 个字，最多 3000 个字"
-                )
-                Spacer(Modifier.height(12.dp))
-                AppTextField(
-                    label = "标签（可选，用空格分隔，最多 4 个）",
-                    value = tagsInput,
-                    onValueChange = { tagsInput = it.take(60) },
-                    hint = "例如：横屏效率 内测 桌面布局",
-                    maxChars = 60,
-                    supporting = "已输入 ${parsedTags.size}/4 个标签" + if (parsedTags.size > 4) "，超出时发布会失败" else ""
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // 封面选择（图文与资源）
-            if (draft.kind == PostKind.IMAGE_TEXT || draft.kind == PostKind.RESOURCE) {
-                FormCard(
-                    title = if (draft.kind == PostKind.RESOURCE) "资源封面（测试占位）" else "测试配图（本地绘制占位）",
-                    subtitle = "从 8 套渐变配色中选择一套，不读取相册，也不上传任何图片"
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("选择配色", color = InkSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(7.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                (0..7).forEach { palette ->
-                                    val selected = draft.coverPalette == palette
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = 34.dp, height = 26.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(
-                                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                                    coverPalette(palette).take(2)
-                                                )
-                                            )
-                                            .border(
-                                                if (selected) 2.5.dp else 1.dp,
-                                                if (selected) Ink else Color.White.copy(alpha = 0.75f),
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable { vm.updateDraft(draft.copy(coverPalette = palette)) }
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "当前配色 #${draft.coverPalette + 1} · 仅用于界面占位展示",
-                                color = InkFaint,
-                                fontSize = 10.5.sp,
-                                lineHeight = 15.sp
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        CoverArt(
-                            palette = draft.coverPalette,
-                            label = if (draft.kind == PostKind.RESOURCE) "资源封面预览" else "本机测试配图预览",
-                            modifier = Modifier.width(158.dp),
-                            height = 96.dp,
-                            cornerRadius = 14.dp,
-                            watermark = "封面预览"
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // 图文：可选测试视频
-            if (draft.kind == PostKind.IMAGE_TEXT) {
-                FormCard(title = "测试视频（可选）", subtitle = "只有「图文」可以带视频；视频为测试占位，不含真实媒体文件") {
-                    val videoEnabled = draft.videoTitle.isNotBlank()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (videoEnabled) "已启用测试视频" else "不附带视频",
-                                color = Ink,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (videoEnabled) "发布后会出现在顶部「视频」频道与详情页。" else "开启后可设置视频标题与时长，并预览播放占位。",
-                                color = InkFaint,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Switch(
-                            checked = videoEnabled,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    vm.updateDraft(draft.copy(videoTitle = "内测视频：我的图文实测短片", videoDuration = "02:18"))
-                                } else {
-                                    vm.updateDraft(draft.copy(videoTitle = "", videoDuration = "02:18"))
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Orange,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = Color(0xFFD8D1C6),
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
-                    }
-                    if (videoEnabled) {
-                        Spacer(Modifier.height(12.dp))
-                        AppTextField(
-                            label = "测试视频标题",
-                            value = draft.videoTitle,
-                            onValueChange = { vm.updateDraft(draft.copy(videoTitle = it)) },
-                            hint = "给这段测试视频起个标题",
-                            maxChars = 40,
-                            supporting = "仅作为占位标题，不读取或上传本地视频"
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text("测试时长", color = InkSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf("00:42", "01:36", "02:18", "03:05").forEach { duration ->
-                                FilterChipPill(
-                                    text = duration,
-                                    selected = draft.videoDuration == duration,
-                                    onClick = { vm.updateDraft(draft.copy(videoDuration = duration)) }
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        VideoHero(
-                            video = com.tablet.community.core.VideoAttachment(
-                                title = draft.videoTitle.ifBlank { "测试视频" },
-                                duration = draft.videoDuration,
-                                testClipId = "draft-preview",
-                                isTestPlaceholder = true
-                            ),
-                            palette = draft.coverPalette,
-                            height = 152.dp
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "点按上方封面可查看占位提示。",
-                            color = InkGhost,
-                            fontSize = 10.5.sp
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // 悬赏：冻结瓜子
-            if (draft.kind == PostKind.BOUNTY) {
-                val rewardValid = draft.bountyReward >= MIN_BOUNTY_REWARD
-                val enough = draft.bountyReward <= state.wallet.balance
-                FormCard(title = "悬赏冻结", subtitle = "发布即从可用瓜子中冻结，结算前不可挪作他用") {
-                    AppTextField(
-                        label = "悬赏瓜子（发布时冻结）",
-                        value = if (draft.bountyReward == 0) "" else draft.bountyReward.toString(),
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(6)
-                            vm.updateDraft(draft.copy(bountyReward = digits.toIntOrNull() ?: 0))
-                        },
-                        hint = "最低 $MIN_BOUNTY_REWARD",
-                        keyboardType = KeyboardType.Number,
-                        maxChars = 6
+                },
+                onRemoveTopic = { topics.remove(it) },
+                topicSuggestions = topicSuggestions,
+                communities = communities.map { it.id to if (it.id == "c_all") "全部" else it.name },
+                communityId = communityId,
+                onCommunityChange = { communityId = it },
+                linkInput = linkInput,
+                onLinkInputChange = { linkInput = it },
+                links = links,
+                onAddLink = { raw ->
+                    val clean = raw.trim()
+                    if (clean.isNotEmpty()) links.add(clean)
+                },
+                onRemoveLink = { links.remove(it) },
+                images = images,
+                onPickImages = { imagePicker.launch("image/*") },
+                onRemoveImage = { images.remove(it) },
+                coverPages = coverPageList,
+                coverStyle = style,
+                coverVariant = styleVariant,
+                onBack = { step = 1 },
+                onSaveDraft = {
+                    vm.saveLocalDraft(
+                        title = title.trim(),
+                        body = summary.trim().ifBlank { draftText.trim() }
                     )
-                    Spacer(Modifier.height(8.dp))
-                    FastAmountChips(
-                        amounts = listOf(20, 30, 50, 100),
-                        selectedAmount = draft.bountyReward,
-                        onSelect = { vm.updateDraft(draft.copy(bountyReward = it)) }
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color(0xFFF8F6F2))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("当前可用 ${state.wallet.balance} 瓜子", color = InkSoft, fontSize = 11.5.sp)
-                            Spacer(Modifier.height(2.dp))
-                            Text("当前冻结 ${state.wallet.frozen} 瓜子", color = InkFaint, fontSize = 10.5.sp)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("发布后可用 ${state.wallet.balance - draft.bountyReward} 瓜子", color = OrangeDark, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(2.dp))
-                            Text("冻结变为 ${state.wallet.frozen + draft.bountyReward} 瓜子", color = InkFaint, fontSize = 10.5.sp)
-                        }
-                    }
-                    if (!rewardValid) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "悬赏瓜子不能少于 $MIN_BOUNTY_REWARD。",
-                            color = Red,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    } else if (!enough) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "可用瓜子不足，还差 ${draft.bountyReward - state.wallet.balance} 瓜子。可先到「我的」领取每日活跃奖励或测试充值。",
-                            color = Red,
-                            fontSize = 11.5.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
+                },
+                onPublish = { submit() }
+            )
+        }
 
-            // 资源：价格、分类、预览、交付
-            if (draft.kind == PostKind.RESOURCE) {
-                FormCard(title = "原创资源设置", subtitle = "预览对所有人开放；交付内容仅已购用户与作者可见") {
-                    AppTextField(
-                        label = "资源价格（瓜子，0 为免费）",
-                        value = if (draft.resourcePrice == 0) "" else draft.resourcePrice.toString(),
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(3)
-                            vm.updateDraft(draft.copy(resourcePrice = digits.toIntOrNull() ?: 0))
-                        },
-                        hint = "0 为免费领取，最高 999 瓜子",
-                        keyboardType = KeyboardType.Number,
-                        maxChars = 3,
-                        supporting = if (draft.resourcePrice == 0) "当前为免费资源：用户点击「免费领取」后交付并可评价。" else "当前为付费测试资源：用户需测试支付 ${draft.resourcePrice} 瓜子后交付。"
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(0, 9, 19, 39, 59).forEach { price ->
-                            FilterChipPill(
-                                text = if (price == 0) "免费" else "$price 瓜子",
-                                selected = draft.resourcePrice == price,
-                                onClick = { vm.updateDraft(draft.copy(resourcePrice = price)) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text("资源分类", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        RESOURCE_CATEGORIES.forEach { category ->
-                            FilterChipPill(
-                                text = category,
-                                selected = draft.resourceCategory == category,
-                                onClick = { vm.updateDraft(draft.copy(resourceCategory = category)) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    AppTextField(
-                        label = "一句话摘要（可选）",
-                        value = draft.resourceSummary,
-                        onValueChange = { vm.updateDraft(draft.copy(resourceSummary = it)) },
-                        hint = "用于资源卡片列表展示；留空时自动取资源介绍前 60 字",
-                        maxChars = 120,
-                        showCounter = true
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    AppTextField(
-                        label = "预览要点（每行一条，所有人可见）",
-                        value = draft.resourcePreview,
-                        onValueChange = { vm.updateDraft(draft.copy(resourcePreview = it)) },
-                        hint = "预览 01｜包含哪些内容、解决什么问题\n预览 02｜适合的使用场景或亮点\n交付清单｜购买后可获得的交付内容说明",
-                        singleLine = false,
-                        minLines = 4,
-                        maxChars = 600,
-                        supporting = "至少 10 个字；按行展示，最多展示前 6 条"
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    AppTextField(
-                        label = "交付内容 / 测试提取码（仅已购用户与作者可见）",
-                        value = draft.resourceDelivery,
-                        onValueChange = { vm.updateDraft(draft.copy(resourceDelivery = it)) },
-                        hint = "例如：交付包名称 + 测试提取码 + 使用说明。\n内测为测试凭证交付，请勿填写真实网盘链接或敏感信息。",
-                        singleLine = false,
-                        minLines = 3,
-                        maxChars = 600,
-                        supporting = "至少 4 个字；测试支付或免费领取后原样展示给已购用户"
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // 提交区
-            Column(
+        // 校验不通过时：屏幕正中间显示大号提示
+        val tip = error
+        if (tip != null) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(CardWhite)
-                    .border(1.dp, Line, RoundedCornerShape(20.dp))
-                    .padding(15.dp)
+                    .fillMaxSize()
+                    .noRippleClickable { error = null },
+                contentAlignment = Alignment.Center
             ) {
-                val bountyBlocked = draft.kind == PostKind.BOUNTY &&
-                    (draft.bountyReward < MIN_BOUNTY_REWARD || draft.bountyReward > state.wallet.balance)
-                val buttonText = when (draft.kind) {
-                    PostKind.IMAGE_TEXT -> if (draft.videoTitle.isNotBlank()) "发布带测试视频的图文" else "发布图文"
-                    PostKind.QUESTION -> "发布提问"
-                    PostKind.BOUNTY -> "发布悬赏并冻结 ${draft.bountyReward} 瓜子"
-                    PostKind.RESOURCE -> if (draft.resourcePrice == 0) "发布免费原创资源" else "发布原创资源（${draft.resourcePrice} 瓜子）"
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "发布后立即生效并写入本机",
-                            color = Ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "不需要网络；内容带「本机测试」标识，重启应用后保留。",
-                            color = InkFaint,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    SecondaryActionButton(
-                        text = "重置表单",
-                        onClick = {
-                            tagsInput = ""
-                            vm.startCompose(draft.kind)
-                        },
-                        height = 42.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    PrimaryActionButton(
-                        text = buttonText,
-                        onClick = { submit() },
-                        enabled = !bountyBlocked,
-                        height = 44.dp
-                    )
-                }
+                Text(
+                    text = tip,
+                    color = XhsRed,
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 第一步：写想法（仿小红书）
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun FormCard(
-    title: String,
-    subtitle: String? = null,
-    content: @Composable ColumnScope.() -> Unit
+private fun WriteThoughtStep(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onClose: () -> Unit,
+    onNext: () -> Unit
+) {
+    val canNext = text.trim().length >= 10
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFFDFF6EC),
+                    0.35f to Color(0xFFF1F4F2),
+                    1f to Color(0xFFF3F4F3)
+                )
+            )
+            .padding(horizontal = 16.dp)
+    ) {
+        // 顶栏：仿小红书——未输入时左侧 X、右上浅粉「下一步」；输入后左侧 <、居中「写想法」、右上红色「下一步」
+        val typing = text.isNotEmpty()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .noRippleClickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "返回",
+                    tint = Ink,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .rotate(180f)
+                )
+            }
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                if (typing) {
+                    Text(
+                        text = "写想法",
+                        color = Ink,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (canNext) XhsRed else Color(0xFFFF8E9C))
+                    .noRippleClickable { if (canNext) onNext() }
+                    .padding(horizontal = 22.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "下一步",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        // 白色大卡片：大引号 + 写想法 + 输入区
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+            // 叠放纸张效果：后面两张微微倾斜的白色卡片
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(top = 10.dp, bottom = 2.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0x88FFFFFF))
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 28.dp, vertical = 26.dp)
+            ) {
+                val big = text.isNotEmpty()
+                // 打字后（big）：只显示居中的大字，字号随字数自适应；未打字时显示大引号 + 大号「写想法」。
+                val bigSize = when {
+                    text.length <= 24 -> 42f
+                    text.length <= 48 -> 36f
+                    text.length <= 100 -> 30f
+                    else -> 24f
+                }
+                if (!big) {
+                    Text(
+                        text = "“",
+                        color = Color(0xFFE3E3E3),
+                        fontSize = 76.sp,
+                        lineHeight = 76.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(30.dp))
+                    Text(
+                        text = "写想法",
+                        color = Ink,
+                        fontSize = 34.sp,
+                        lineHeight = 44.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = if (big) Alignment.Center else Alignment.TopStart
+                ) {
+                    BasicTextField(
+                        value = text,
+                        onValueChange = onTextChange,
+                        modifier = if (big) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                        textStyle = if (big) {
+                            TextStyle(
+                                fontSize = bigSize.sp,
+                                lineHeight = (bigSize * 1.42f).sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                color = Color(0xFF3D3D3D)
+                            )
+                        } else {
+                            TextStyle(
+                                fontSize = 27.sp,
+                                lineHeight = 40.sp,
+                                color = Ink
+                            )
+                        },
+                        cursorBrush = SolidColor(XhsRed),
+                        decorationBox = { inner ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = if (big) Alignment.Center else Alignment.TopStart
+                            ) {
+                                if (!big) {
+                                    Text(
+                                        text = "说点什么或提个问题…",
+                                        color = Color(0xFFB5B5B5),
+                                        fontSize = 27.sp,
+                                        lineHeight = 40.sp
+                                    )
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        // 底部通栏红色「下一步」按钮（仿小红书）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(27.dp))
+                .background(if (canNext) XhsRed else Color(0xFFFF8E9C))
+                .noRippleClickable { if (canNext) onNext() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "下一步",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第二步：预览 + 选一个喜欢的卡片
+// ---------------------------------------------------------------------------
+
+private val cardStyleNames = listOf("基础", "插图", "美漫", "涂鸦", "边框", "清新", "备忘", "简约")
+
+@Composable
+private fun PreviewStyleStep(
+    pages: List<String>,
+    page: Int,
+    onPageChange: (Int) -> Unit,
+    style: Int,
+    variant: Int,
+    onSelectStyle: (Int) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardWhite)
-            .border(1.dp, Line, RoundedCornerShape(20.dp))
-            .padding(15.dp)
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFFDFF6EC),
+                    0.35f to Color(0xFFF1F4F2),
+                    1f to Color(0xFFF3F4F3)
+                )
+            )
     ) {
-        Text(text = title, color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(text = subtitle, color = InkFaint, fontSize = 11.sp, lineHeight = 16.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        content()
-    }
-}
-
-@Composable
-private fun FastAmountChips(
-    amounts: List<Int>,
-    selectedAmount: Int,
-    onSelect: (Int) -> Unit
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("快捷金额", color = InkSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            amounts.forEach { amount ->
-                FilterChipPill(
-                    text = "$amount 瓜子",
-                    selected = selectedAmount == amount,
-                    onClick = { onSelect(amount) }
+        // 顶栏：返回 + 居中「预览」
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 6.dp)
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .noRippleClickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "返回",
+                    tint = Ink,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .rotate(180f)
                 )
             }
+            Text(
+                text = "预览",
+                color = Ink,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
-    }
-}
 
-@Composable
-private fun AppTextField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    hint: String,
-    modifier: Modifier = Modifier,
-    singleLine: Boolean = true,
-    minLines: Int = 1,
-    maxChars: Int = 200,
-    showCounter: Boolean = false,
-    supporting: String? = null,
-    keyboardType: KeyboardType = KeyboardType.Text
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+        // 3:4 大预览卡片
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CoverCard(
+                text = pages.getOrElse(page) { pages.first() },
+                style = style,
+                variant = variant,
+                page = page,
+                pageCount = pages.size,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(0.75f)
+                    .clip(RoundedCornerShape(14.dp))
+            )
+        }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = label, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // 多页指示点
+        if (pages.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                pages.indices.forEach { index ->
+                    val active = index == page
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .noRippleClickable { onPageChange(index) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (active) 7.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(if (active) XhsRed else Color(0xFFD9D9D9))
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        // 风格缩略图横排
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            cardStyleNames.forEachIndexed { index, name ->
+                val selected = style == index
+                Column(
+                    modifier = Modifier
+                        .width(62.dp)
+                        .noRippleClickable { onSelectStyle(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.75f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (selected) {
+                                    Modifier.border(2.dp, XhsRed, RoundedCornerShape(8.dp))
+                                } else {
+                                    Modifier.border(1.dp, Color(0xFFE9E9E9), RoundedCornerShape(8.dp))
+                                }
+                            )
+                    ) {
+                        CoverCard(
+                            text = pages.getOrElse(page) { pages.first() },
+                            style = index,
+                            variant = if (selected) variant else 0,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x99000000)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "换搭配",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "换搭配",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = name,
+                        color = if (selected) Ink else InkSoft,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        // 底部：左侧提示 + 右侧红色胶囊「下一步」
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Spacer(Modifier.weight(1f))
-            if (showCounter) {
+            Box(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(XhsRed)
+                    .noRippleClickable { onNext() }
+                    .padding(horizontal = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = "${value.length}/$maxChars",
-                    color = if (value.length > maxChars) Red else InkGhost,
-                    fontSize = 10.5.sp
+                    text = "下一步",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = { if (it.length <= maxChars) onValueChange(it) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = singleLine,
-            minLines = if (singleLine) 1 else minLines,
-            maxLines = if (singleLine) 1 else 10,
-            textStyle = TextStyle(fontSize = 13.sp, lineHeight = 21.sp, color = Ink),
-            cursorBrush = SolidColor(Orange),
-            interactionSource = interactionSource,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = keyboardType,
-                imeAction = if (singleLine) ImeAction.Next else ImeAction.Default
-            ),
-            decorationBox = { inner ->
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第三步：发布笔记（仿小红书发布页）
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PublishMetaStep(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    summary: String,
+    onSummaryChange: (String) -> Unit,
+    topicInput: String,
+    onTopicInputChange: (String) -> Unit,
+    topics: List<String>,
+    onAddTopic: (String) -> Unit,
+    onRemoveTopic: (String) -> Unit,
+    topicSuggestions: List<String>,
+    communities: List<Pair<String, String>>,
+    communityId: String,
+    onCommunityChange: (String) -> Unit,
+    linkInput: String,
+    onLinkInputChange: (String) -> Unit,
+    links: List<String>,
+    onAddLink: (String) -> Unit,
+    onRemoveLink: (String) -> Unit,
+    images: List<Uri>,
+    onPickImages: () -> Unit,
+    onRemoveImage: (Uri) -> Unit,
+    coverPages: List<String>,
+    coverStyle: Int,
+    coverVariant: Int,
+    onBack: () -> Unit,
+    onSaveDraft: () -> Unit,
+    onPublish: () -> Unit
+) {
+    // 新建链接输入框只由下方「＋ 添加网盘链接」胶囊按钮打开。
+    var linkOpen by remember { mutableStateOf(false) }
+    // 社区选择用底部弹层。
+    var communitySheet by remember { mutableStateOf(false) }
+    val metaScroll = rememberScrollState()
+    // 展开粘贴框或新增链接后自动滚到底，避免内容被底部按钮挡住。
+    LaunchedEffect(linkOpen, links.size) {
+        if (linkOpen || links.isNotEmpty()) {
+            withFrameNanos { }
+            withFrameNanos { }
+            metaScroll.animateScrollTo(metaScroll.maxValue)
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 顶栏：仿小红书发布页——左侧返回箭头；打字弹出键盘时右上角出现「存草稿 + 发布」胶囊
+            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .noRippleClickable { onBack() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "返回",
+                        tint = Ink,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .rotate(180f)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (imeVisible) {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFF2F2F2))
+                            .noRippleClickable { onSaveDraft() }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("存草稿", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(XhsRed)
+                            .noRippleClickable { onPublish() }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("发布", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(metaScroll)
+                    .padding(horizontal = 16.dp)
+            ) {
+                // ---------------- 图片区：写想法生成的封面图 + 相册图片 + 浅灰加号 ----------------
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    coverPages.forEachIndexed { index, page ->
+                        CoverCard(
+                            text = page,
+                            style = coverStyle,
+                            variant = coverVariant,
+                            page = index,
+                            pageCount = coverPages.size,
+                            modifier = Modifier
+                                .height(116.dp)
+                                .aspectRatio(0.75f)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    images.forEach { uri ->
+                        Box(
+                            modifier = Modifier
+                                .size(116.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CardWhite)
+                        ) {
+                            LocalImageThumb(uri = uri, modifier = Modifier.fillMaxSize())
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x99000000))
+                                    .noRippleClickable { onRemoveImage(uri) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "移除图片",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(116.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .noRippleClickable { onPickImages() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "添加图片",
+                            tint = Color(0xFFBDBDBD),
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+                // ---------------- 标题：无边框，加高输入区域 ----------------
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFFCFBF8))
-                        .border(
-                            1.dp,
-                            if (focused) Orange else Line,
-                            RoundedCornerShape(14.dp)
-                        )
-                        .padding(horizontal = 13.dp, vertical = if (singleLine) 11.dp else 12.dp)
+                        .heightIn(min = 60.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    if (value.isEmpty()) {
+                    BasicTextField(
+                        value = title,
+                        onValueChange = onTitleChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Bold),
+                        cursorBrush = SolidColor(XhsRed),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (title.isEmpty()) {
+                                    Text(
+                                        text = "添加标题",
+                                        color = Color(0xFFC4C4C4),
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                // ---------------- 展开说说：加高，随输入自动增高 ----------------
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 150.dp)
+                ) {
+                    if (summary.isEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "展开说说",
+                                color = Color(0xFFBDBDBD),
+                                fontSize = 17.sp,
+                                lineHeight = 27.sp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = null,
+                                tint = Color(0xFFBDBDBD),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    BasicTextField(
+                        value = summary,
+                        onValueChange = onSummaryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 17.sp, lineHeight = 27.sp, color = Ink),
+                        cursorBrush = SolidColor(XhsRed)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(Color(0xFFEDEDED))
+                )
+                Spacer(Modifier.height(4.dp))
+                // ---------------- 话题：跟社区一样的纯文字功能提醒，不做胶囊外壳、不折叠 ----------------
+                val topicFocus = remember { FocusRequester() }
+                val keyboard = LocalSoftwareKeyboardController.current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .noRippleClickable {
+                            // 点话题行只聚焦输入框；光标在前，直接输入话题名称，# 由系统自动补在前面
+                            topicFocus.requestFocus()
+                            keyboard?.show()
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "#",
+                        color = InkSoft,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(21.dp),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(text = "话题", color = Ink, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    if (topics.isNotEmpty()) {
+                        Text("${topics.size}/4", color = InkFaint, fontSize = 15.5.sp)
+                    }
+                }
+
+                // ---------------- 话题输入 + 已选话题 + 推荐选择 ----------------
+                run {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (topics.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    topics.forEach { topic ->
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color(0xFFFFECEF))
+                                                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "#$topic",
+                                                color = XhsRed,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Spacer(Modifier.width(2.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .noRippleClickable { onRemoveTopic(topic) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "删除话题 $topic",
+                                                    tint = XhsRed,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            val topicSentinel = "\u200B"
+                            val fieldValue = if (topicInput.isEmpty() && topics.isNotEmpty()) topicSentinel else topicInput
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (fieldValue.isEmpty()) {
+                                    Text("输入话题名称，如 吃瓜", color = InkGhost, fontSize = 15.sp)
+                                }
+                                BasicTextField(
+                                    value = fieldValue,
+                                    onValueChange = { raw ->
+                                        if (topicInput.isEmpty() && topics.isNotEmpty() && raw.length < fieldValue.length) {
+                                            // 输入框已空时按退格：删掉最后一个话题。
+                                            onRemoveTopic(topics.last())
+                                        } else {
+                                            // 直接输入话题名称即可；# 由系统统一加在话题前面，不需要用户自己敲
+                                            val clean = raw.replace(topicSentinel, "").replace("#", "")
+                                            onTopicInputChange(clean)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(topicFocus),
+                                    singleLine = true,
+                                    textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                                    cursorBrush = SolidColor(XhsRed)
+                                )
+                            }
+                        }
+                    }
+                    // 推荐话题：没写关键词时给热门话题，写了关键词就按关键词筛选。
+                    val keyword = topicInput.trim().trimStart('#')
+                    val recs = topicSuggestions
+                        .filter { it !in topics && (keyword.isEmpty() || it.contains(keyword, ignoreCase = true)) }
+                        .take(6)
+                    val showCustom = keyword.isNotEmpty() && keyword !in topics && recs.none { it.equals(keyword, ignoreCase = true) }
+                    if (recs.isNotEmpty() || showCustom) {
+                        Spacer(Modifier.height(8.dp))
+                        if (keyword.isEmpty()) {
+                            Text("热门话题", color = InkGhost, fontSize = 12.5.sp)
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (showCustom) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFFFFECEF))
+                                        .noRippleClickable {
+                                            onAddTopic(keyword)
+                                            onTopicInputChange("")
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("#$keyword", color = XhsRed, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("新建", color = XhsRed, fontSize = 11.sp)
+                                }
+                            }
+                            recs.forEach { suggestion ->
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFFF5F5F5))
+                                        .noRippleClickable {
+                                            onAddTopic(suggestion)
+                                            onTopicInputChange("")
+                                            topicFocus.requestFocus()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("#$suggestion", color = InkSoft, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(Color(0xFFEDEDED))
+                )
+
+                // ---------------- 社区：点一下弹出底部选择 ----------------
+                val selectedCommunityName = communities.firstOrNull { it.first == communityId }?.second
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .noRippleClickable { communitySheet = !communitySheet },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = InkSoft,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(text = "社区", color = Ink, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        text = selectedCommunityName ?: "选择社区",
+                        color = if (selectedCommunityName != null) InkFaint else Color(0xFFB5B5B5),
+                        fontSize = 15.5.sp
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "选择社区",
+                        tint = Color(0xFFB5B5B5),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(if (communitySheet) 90f else 0f)
+                    )
+                }
+
+                // ---------------- 网盘：与社区拉开距离并用细线分隔；和社区一样只是纯文字功能提醒，不折叠 ----------------
+                Spacer(Modifier.height(24.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(Color(0xFFEDEDED))
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cloud,
+                        contentDescription = null,
+                        tint = InkSoft,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(text = "网盘", color = Ink, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    if (links.isNotEmpty()) {
+                        Text("${links.size} 个链接", color = InkFaint, fontSize = 15.5.sp)
+                    }
+                }
+                links.forEach { item ->
+                    Spacer(Modifier.height(8.dp))
+                    LinkCard(text = item, onRemove = { onRemoveLink(item) })
+                }
+                if (links.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("还没有添加网盘链接", color = InkGhost, fontSize = 14.sp)
+                }
+                // 最后一条链接（或空态提示）下面显示胶囊长方形「＋ 添加网盘链接」按钮
+                if (!linkOpen) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFFFFECEF))
+                            .noRippleClickable { linkOpen = true }
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "再添加一个网盘链接",
+                            tint = XhsRed,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = hint,
-                            color = InkGhost,
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                            maxLines = if (singleLine) 1 else 3
+                            text = "添加网盘链接",
+                            color = XhsRed,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
-                    inner()
+                }
+                // 输入位置始终显示在最后一条链接下方
+                if (linkOpen) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        BasicTextField(
+                            value = linkInput,
+                            onValueChange = onLinkInputChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                            cursorBrush = SolidColor(XhsRed),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (linkInput.isEmpty()) {
+                                        Text("粘贴百度网盘 / 夸克 / 阿里云盘链接", color = Color(0xFFB0B0B0), fontSize = 15.sp)
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(XhsRed)
+                            .noRippleClickable {
+                                if (linkInput.isNotBlank()) {
+                                    onAddLink(linkInput)
+                                    onLinkInputChange("")
+                                    linkOpen = false
+                                }
+                            }
+                            .padding(horizontal = 22.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "发布链接",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(Color(0xFFEDEDED))
+                )
+
+                // 底部留白，避免最后内容被固定底栏遮挡
+                Spacer(Modifier.height(72.dp))
+            }
+
+            // ---------------- 固定底栏：存草稿 + 发布笔记 ----------------
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(100.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE0E0E0), RoundedCornerShape(22.dp))
+                        .noRippleClickable { onSaveDraft() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("存草稿", color = Ink, fontSize = 15.5.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(XhsRed)
+                        .noRippleClickable { onPublish() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "发布帖子",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
+        }
+
+        // 社区选择：底部弹层，列出全部社区，点一下即选中并收起
+        if (communitySheet) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color(0x66000000))
+                    .noRippleClickable { communitySheet = false }
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(Color.White)
+                    .noRippleClickable { }
+                    .padding(top = 8.dp, bottom = 18.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFFE0E0E0))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "选择社区",
+                        color = Ink,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .noRippleClickable { communitySheet = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "关闭",
+                            tint = InkSoft,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    communities.forEach { (id, name) ->
+                        val active = id == communityId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Color(0xFFFFECEF) else Color(0xFFF5F5F5))
+                                .noRippleClickable {
+                                    onCommunityChange(id)
+                                    communitySheet = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = name,
+                                color = if (active) XhsRed else Ink,
+                                fontSize = 16.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (active) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "已选择",
+                                    tint = XhsRed,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 小红书工具胶囊（# 话题 / 网盘等）。 */
+@Composable
+private fun XhsToolPill(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(if (active) Color(0xFFECECEC) else Color(0xFFF5F5F5))
+            .noRippleClickable { onClick() }
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text = text, color = Ink, fontSize = 15.5.sp)
+    }
+}
+
+/** 网盘链接卡片：长条形，右侧红叉一点就删。 */
+@Composable
+private fun LinkCard(text: String, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF7F7F7))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "网盘",
+            color = XhsRed,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFFFFECEF))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         )
-        if (!supporting.isNullOrBlank()) {
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = supporting,
-                color = if (supporting.startsWith("超出")) Red else InkFaint,
-                fontSize = 10.5.sp,
-                lineHeight = 15.sp
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = text,
+            color = InkSoft,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFE3E3E3))
+                .noRippleClickable { onRemove() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "删除网盘链接",
+                tint = InkSoft,
+                modifier = Modifier.size(15.dp)
             )
         }
     }
+}
+
+/** 本机图片缩略图：不引第三方图片库，直接按需解码 Uri。 */
+@Composable
+private fun LocalImageThumb(uri: Uri, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 320 && sample < 16) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                }?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Box(modifier = modifier.background(CreamDeep), contentAlignment = Alignment.Center) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text("图片", color = InkGhost, fontSize = 11.sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 封面卡片：8 套小红书风卡片（基础 / 插图 / 美漫 / 涂鸦 / 边框 / 清新 / 备忘 / 简约）
+// ---------------------------------------------------------------------------
+
+private data class CoverScheme(
+    val bg: List<Color>,
+    val fg: Color,
+    val accent: Color,
+    val quote: Color
+)
+
+private fun coverScheme(style: Int, variant: Int): CoverScheme {
+    val v = ((variant % 2) + 2) % 2
+    return when (style) {
+        0 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFF7A7A7A), Color(0xFF5D5D5D)),
+            Color.White, Color(0xFF8F8F8F), Color(0xFF909090)
+        ) else CoverScheme(
+            listOf(Color(0xFF35445C), Color(0xFF202B3C)),
+            Color(0xFFF3F3F3), Color(0xFF55688A), Color(0xFF5C6E8C)
+        )
+        1 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFFDF8EC), Color(0xFFF7EFD9)),
+            Color(0xFF3B3324), Color(0xFFE7B877), Color(0xFFE0D2B8)
+        ) else CoverScheme(
+            listOf(Color(0xFFF4F8FF), Color(0xFFE3EEFF)),
+            Color(0xFF233A5E), Color(0xFF7FA8E8), Color(0xFFB9CFF0)
+        )
+        2 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFE1EEFB), Color(0xFFC9DDF2)),
+            Color(0xFF1F2B46), Color(0xFF4D7CFE), Color(0xFF9DB9E8)
+        ) else CoverScheme(
+            listOf(Color(0xFFFFF1E2), Color(0xFFFFE1C2)),
+            Color(0xFF4A2D12), Color(0xFFFF7A3D), Color(0xFFE8B48E)
+        )
+        3 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFFCFCFC), Color(0xFFF2F2F2)),
+            Color(0xFF232323), Color(0xFF6FC47C), Color(0xFFCFCFCF)
+        ) else CoverScheme(
+            listOf(Color(0xFFFFF8E8), Color(0xFFFFEFC8)),
+            Color(0xFF2C2C2C), Color(0xFFF08A4B), Color(0xFFD9CBA8)
+        )
+        4 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
+            Color(0xFF2D5BFF), Color(0xFF3F7CFF), Color(0xFFDCE5FF)
+        ) else CoverScheme(
+            listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
+            Color(0xFF1F8F6B), Color(0xFF2BA97C), Color(0xFFD5EFE5)
+        )
+        5 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFEAF7F0), Color(0xFFD5EEE1)),
+            Color(0xFF27503F), Color(0xFF8FCBAF), Color(0xFFBEDFCF)
+        ) else CoverScheme(
+            listOf(Color(0xFFF0F1FA), Color(0xFFDDE0F5)),
+            Color(0xFF333A66), Color(0xFF9CA3DE), Color(0xFFC9CDEE)
+        )
+        6 -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFFCF4E1), Color(0xFFF6E9CB)),
+            Color(0xFF57452A), Color(0xFFE5C27B), Color(0xFFD9C6A0)
+        ) else CoverScheme(
+            listOf(Color(0xFFFDEFF1), Color(0xFFF8DCE1)),
+            Color(0xFF5E3138), Color(0xFFE79AA8), Color(0xFFE5B8C0)
+        )
+        else -> if (v == 0) CoverScheme(
+            listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF)),
+            Color(0xFF2B2B2B), Color(0xFFDCDCDC), Color(0xFF8A8A8A)
+        ) else CoverScheme(
+            listOf(Color(0xFFFBFBF7), Color(0xFFF4F3EC)),
+            Color(0xFF2B2B2B), Color(0xFFCFCDBF), Color(0xFF9A9684)
+        )
+    }
+}
+
+@Composable
+private fun CoverCard(
+    text: String,
+    style: Int,
+    variant: Int = 0,
+    page: Int = 0,
+    pageCount: Int = 1,
+    modifier: Modifier = Modifier
+) {
+    val s = ((style % 8) + 8) % 8
+    val scheme = coverScheme(s, variant)
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(scheme.bg))
+    ) {
+        val wDp = (if (maxWidth.value.isFinite()) maxWidth.value else maxHeight.value * 0.75f).dp
+        // 各风格的装饰层
+        when (s) {
+            0 -> {
+                // 基础：左上大引号 + 右下短横线
+                Text(
+                    text = "“",
+                    color = scheme.quote,
+                    fontSize = (wDp.value * 0.07f).coerceIn(11f, 44f).sp,
+                    lineHeight = (wDp.value * 0.085f).coerceIn(13f, 52f).sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = wDp * 0.07f, top = wDp * 0.04f)
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = wDp * 0.08f, bottom = wDp * 0.08f)
+                        .size(width = (wDp * 0.075f).coerceAtLeast(5.dp), height = (wDp * 0.012f).coerceAtLeast(1.5.dp))
+                        .background(scheme.quote, RoundedCornerShape(2.dp))
+                )
+            }
+            1 -> IllustrationDecor(scheme)
+            2 -> ComicDecor(scheme)
+            3 -> DoodleDecor(scheme)
+            4 -> FrameDecor(scheme, wDp)
+            5 -> FreshDecor(scheme)
+            6 -> MemoDecor(scheme)
+            else -> MinimalDecor(scheme)
+        }
+        // 文字层：像小红书一样按宽度自动排版——能一行显示就一行，放不下再换行并相应缩小字号
+        val layout = coverTextLayout(text, wDp.value)
+        val lines = layout.first
+        val base = layout.second
+        val wrapped = lines.joinToString("\n")
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp)) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = wrapped,
+                    color = scheme.fg,
+                    fontSize = base.sp,
+                    lineHeight = (base * 1.44f).sp,
+                    letterSpacing = (base * 0.02f).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 12,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (pageCount > 1) {
+                Text(
+                    text = "${page + 1} / $pageCount",
+                    color = scheme.quote,
+                    fontSize = (base * 0.14f).coerceIn(8f, 13f).sp,
+                    modifier = Modifier.align(Alignment.End)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IllustrationDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        // 右下暖色山丘
+        drawCircle(
+            color = scheme.accent.copy(alpha = 0.28f),
+            radius = w * 0.42f,
+            center = Offset(w * 0.86f, h * 0.98f)
+        )
+        drawCircle(
+            color = scheme.accent.copy(alpha = 0.38f),
+            radius = w * 0.30f,
+            center = Offset(w * 0.12f, h * 1.02f)
+        )
+        // 右上小太阳
+        drawCircle(
+            color = scheme.accent.copy(alpha = 0.55f),
+            radius = w * 0.075f,
+            center = Offset(w * 0.83f, h * 0.11f)
+        )
+    }
+}
+
+@Composable
+private fun ComicDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        // 右上角网点
+        val r = w * 0.016f
+        val gap = w * 0.052f
+        for (row in 0..4) {
+            for (col in 0..4) {
+                val x = w - w * 0.05f - col * gap - (if (row % 2 == 1) gap / 2 else 0f)
+                val y = h * 0.07f + row * gap
+                if (x > w * 0.55f) {
+                    drawCircle(color = scheme.accent.copy(alpha = 0.30f), radius = r, center = Offset(x, y))
+                }
+            }
+        }
+        // 左下角斜条纹
+        val stroke = w * 0.012f
+        repeat(4) { i ->
+            val y = h * 0.93f - i * w * 0.04f
+            drawLine(
+                color = scheme.accent.copy(alpha = 0.25f),
+                start = Offset(w * 0.06f, y),
+                end = Offset(w * 0.32f, y - w * 0.09f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+private fun DoodleDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val stroke = (w * 0.012f).coerceAtLeast(1.2f)
+        val a = scheme.accent
+        // 左上弯箭头
+        drawLine(a.copy(alpha = 0.75f), Offset(w * 0.10f, h * 0.07f), Offset(w * 0.26f, h * 0.055f), stroke, StrokeCap.Round)
+        drawLine(a.copy(alpha = 0.75f), Offset(w * 0.26f, h * 0.055f), Offset(w * 0.22f, h * 0.035f), stroke, StrokeCap.Round)
+        drawLine(a.copy(alpha = 0.75f), Offset(w * 0.26f, h * 0.055f), Offset(w * 0.24f, h * 0.085f), stroke, StrokeCap.Round)
+        // 右上波浪
+        val y0 = h * 0.14f
+        var x = w * 0.72f
+        var up = true
+        repeat(5) {
+            val nx = x + w * 0.04f
+            val ny = y0 + (if (up) -w * 0.035f else w * 0.035f)
+            drawLine(a.copy(alpha = 0.55f), Offset(x, y0), Offset(nx, ny), stroke, StrokeCap.Round)
+            x = nx
+            up = !up
+        }
+        // 右下小圆圈
+        drawCircle(a.copy(alpha = 0.55f), w * 0.05f, Offset(w * 0.84f, h * 0.86f), style = Stroke(stroke))
+    }
+}
+
+@Composable
+private fun FrameDecor(scheme: CoverScheme, wDp: Dp) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val inset = size.width * 0.055f
+        val stroke = (size.width * 0.028f).coerceAtLeast(2f)
+        drawRoundRect(
+            color = scheme.accent,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2, size.height - inset * 2),
+            cornerRadius = CornerRadius(size.width * 0.055f, size.width * 0.055f),
+            style = Stroke(width = stroke)
+        )
+    }
+}
+
+@Composable
+private fun FreshDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawCircle(scheme.accent.copy(alpha = 0.35f), w * 0.30f, Offset(w * 0.93f, h * 0.06f))
+        drawCircle(scheme.accent.copy(alpha = 0.28f), w * 0.22f, Offset(w * 0.02f, h * 0.96f))
+        drawCircle(scheme.accent.copy(alpha = 0.20f), w * 0.12f, Offset(w * 0.88f, h * 0.93f))
+    }
+}
+
+@Composable
+private fun MemoDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val bandW = w * 0.36f
+        val bandH = w * 0.11f
+        drawRoundRect(
+            color = scheme.accent.copy(alpha = 0.6f),
+            topLeft = Offset(w * 0.55f, -bandH * 0.35f),
+            size = Size(bandW, bandH + bandH * 0.35f),
+            cornerRadius = CornerRadius(w * 0.02f, w * 0.02f)
+        )
+        // 左下角小点
+        val r = w * 0.022f
+        repeat(3) { i ->
+            drawCircle(
+                color = scheme.accent.copy(alpha = 0.5f),
+                radius = r,
+                center = Offset(w * 0.10f + i * w * 0.065f, size.height * 0.93f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalDecor(scheme: CoverScheme) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val gap = size.height / 11f
+        var y = gap
+        while (y < size.height) {
+            drawLine(
+                color = scheme.accent.copy(alpha = 0.55f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx()
+            )
+            y += gap
+        }
+        // 左上角小色块
+        drawRoundRect(
+            color = scheme.quote.copy(alpha = 0.55f),
+            topLeft = Offset(size.width * 0.07f, size.height * 0.05f),
+            size = Size(size.width * 0.12f, size.height * 0.014f),
+            cornerRadius = CornerRadius(4f, 4f)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 常量与工具函数
+// ---------------------------------------------------------------------------
+
+/** 小红书品牌红。 */
+private val XhsRed = Color(0xFFFF2442)
+
+private const val COVER_CHARS_PER_LINE = 8
+private const val COVER_LINES_PER_PAGE = 5
+
+/**
+ * 封面文字自适应排版：像小红书一样在 3:4 卡片里按可用宽度排字。
+ * 优先单行（能一行放下就用一行），放不下再换行；在给定行数内取尽可能大的字号，
+ * 前提是字号不能比最大字号小太多（否则宁可多换一行把字放大）。
+ * 返回：每行文本 + 字号（dp）。
+ */
+private fun coverTextLayout(rawText: String, cardWidthDp: Float): Pair<List<String>, Float> {
+    val flat = rawText.replace("\n", " ").replace(Regex(" +"), " ").trim()
+    val maxFont = (cardWidthDp * 0.24f).coerceAtLeast(7f)
+    val maxWidth = cardWidthDp * 0.86f
+    val maxHeight = cardWidthDp * 1.3333f * 0.80f
+    if (flat.isEmpty()) return Pair(listOf(""), (cardWidthDp * 0.117f).coerceAtLeast(7f))
+    val minAcceptFont = maxFont * 0.32f
+
+    fun fits(font: Float, maxLines: Int): List<String>? {
+        val wrapped = wrapCoverText(flat, font, maxWidth, maxLines) ?: return null
+        val lineH = font * 1.42f
+        if (wrapped.size * lineH > maxHeight) return null
+        return wrapped
+    }
+
+    for (lineLimit in 1..COVER_LINES_PER_PAGE) {
+        var lo = 4f
+        var hi = maxFont
+        var bestFont = -1f
+        var bestLines: List<String>? = null
+        repeat(18) {
+            val mid = (lo + hi) / 2f
+            val lines = fits(mid, lineLimit)
+            if (lines != null) {
+                bestFont = mid
+                bestLines = lines
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        if (bestLines != null && (bestFont >= minAcceptFont || lineLimit == COVER_LINES_PER_PAGE)) {
+            return Pair(bestLines, bestFont.coerceIn(6.5f, maxFont))
+        }
+    }
+    return Pair(listOf(flat), (cardWidthDp * 0.117f).coerceAtLeast(7f))
+}
+
+/** 按估计字宽把文本折行；英文单词尽量不拆开，中文按字折行。超过 maxLines 返回 null。 */
+private fun wrapCoverText(text: String, font: Float, maxWidth: Float, maxLines: Int): List<String>? {
+    fun charW(c: Char): Float = when {
+        c == ' ' -> font * 0.30f
+        c.code < 128 -> font * 0.60f
+        else -> font * 1.02f
+    }
+    // 拆成 token：连续的 ASCII 非空格串为一个单词；中文一个字一个 token；空格单独
+    val tokens = mutableListOf<String>()
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        when {
+            c == ' ' -> {
+                tokens.add(" ")
+                i++
+            }
+            c.code < 128 -> {
+                var j = i
+                while (j < text.length && text[j] != ' ' && text[j].code < 128) j++
+                tokens.add(text.substring(i, j))
+                i = j
+            }
+            else -> {
+                tokens.add(c.toString())
+                i++
+            }
+        }
+    }
+    fun widthOf(s: String): Float {
+        var w = 0f
+        for (ch in s) w += charW(ch)
+        return w
+    }
+
+    val lines = mutableListOf<String>()
+    val cur = StringBuilder()
+    var curW = 0f
+    fun flush() {
+        if (cur.isNotEmpty()) {
+            lines.add(cur.toString().trim())
+            cur.setLength(0)
+            curW = 0f
+        }
+    }
+    for (token in tokens) {
+        val isSpace = token == " "
+        if (isSpace && cur.isEmpty()) continue
+        val tw = widthOf(token)
+        if (!isSpace && cur.isNotEmpty() && curW + tw > maxWidth) flush()
+        if (!isSpace && cur.isEmpty() && tw > maxWidth) {
+            // 单词本身比一行还宽：按字符拆开
+            for (ch in token) {
+                val cw = charW(ch)
+                if (cur.isNotEmpty() && curW + cw > maxWidth) flush()
+                cur.append(ch)
+                curW += cw
+            }
+        } else {
+            cur.append(token)
+            curW += tw
+        }
+    }
+    flush()
+    if (lines.isEmpty()) lines.add("")
+    return if (lines.size <= maxLines && lines.size <= 8) lines else null
+}
+
+private fun coverPagesOf(text: String): List<String> {
+    val flat = text.replace("\r", "").replace("\n", " ")
+        .replace(Regex(" +"), " ")
+        .trim()
+    if (flat.isEmpty()) return listOf("")
+    val capacity = COVER_CHARS_PER_LINE * COVER_LINES_PER_PAGE
+    return flat.chunked(capacity).map { page ->
+        page.chunked(COVER_CHARS_PER_LINE).joinToString("\n")
+    }
+}
+
+private fun displayNameOf(context: Context, uri: Uri): String {
+    var name = "已选择的文件"
+    runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                val value = cursor.getString(idx)
+                if (!value.isNullOrBlank()) name = value
+            }
+        }
+    }
+    return name
 }

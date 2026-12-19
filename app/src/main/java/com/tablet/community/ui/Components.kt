@@ -48,8 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tablet.community.core.VideoAttachment
@@ -226,6 +228,10 @@ fun CoverArt(
     cornerRadius: Dp = 16.dp,
     videoDuration: String? = null,
     watermark: String = "测试配图",
+    labelMaxLines: Int = 2,
+    labelSize: TextUnit? = null,
+    /** 文字卡片：把文字块整体放到图片正中（左右居中、上下居中），并收起底部暗角。 */
+    centerLabel: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val colors = coverPalette(palette)
@@ -279,18 +285,20 @@ fun CoverArt(
                 cornerRadius = blockR
             )
         }
-        // 底部暗角，保证浅色渐变上的文字可读。
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(height * 0.62f)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.46f))
+        // 底部暗角，保证浅色渐变上的文字可读；文字居中时不需要这层。
+        if (!centerLabel) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(height * 0.62f)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.46f))
+                        )
                     )
-                )
-        )
+            )
+        }
         TestBadge(
             text = watermark,
             modifier = Modifier
@@ -302,14 +310,22 @@ fun CoverArt(
         Text(
             text = label,
             color = Color.White,
-            fontSize = if (height < 120.dp) 13.sp else 15.sp,
-            lineHeight = if (height < 120.dp) 17.sp else 20.sp,
+            fontSize = labelSize ?: if (height < 120.dp) 13.sp else 15.sp,
+            lineHeight = (labelSize ?: if (height < 120.dp) 13.sp else 15.sp) * 1.45f,
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
+            maxLines = labelMaxLines,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, end = if (videoDuration != null) 68.dp else 12.dp, bottom = 11.dp)
+            textAlign = if (centerLabel) TextAlign.Center else TextAlign.Start,
+            modifier = if (centerLabel) {
+                Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+            } else {
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, end = if (videoDuration != null) 68.dp else 12.dp, bottom = 11.dp)
+            }
         )
         if (videoDuration != null) {
             Row(

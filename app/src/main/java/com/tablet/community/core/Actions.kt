@@ -11,6 +11,8 @@ data class PublishDraft(
     val videoDuration: String = "02:18",
     val coverPalette: Int = 0,
     val coverLabel: String = "本机测试配图",
+    /** 文字卡片分页：每页已完成“每行 8 字、每页 5 行”的排版，按顺序作为封面各页。 */
+    val coverPages: List<String> = emptyList(),
     // 悬赏字段（仅 kind == BOUNTY 使用）
     val bountyReward: Int = 30,
     // 资源字段（仅 kind == RESOURCE 使用）
