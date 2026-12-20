@@ -46,9 +46,13 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.AnimatedVisibility
@@ -107,6 +111,7 @@ internal const val POST_IP = "河南"
  * 参考图对应的首页：白色顶栏（关注 / 发现 / 视频 + 圆角搜索框），
  * 内容区为全宽四列可滚动图文卡片，底部固定白色导航。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeFeedScreen(
     vm: CommunityViewModel,
@@ -117,58 +122,84 @@ fun HomeFeedScreen(
     // 切换频道 / 二级标签 / 搜索词时重置滚动位置。
     val feedKey = Triple(vm.homeTab, vm.discoverTab, query)
     val gridState = key(feedKey) { rememberLazyGridState() }
-    // 列表上滑后隐藏二级标签（推荐 / 热点 / 吃瓜 / 资源），回到顶部再显示。
+    // 列表中上滑后隐藏二级标签（推荐 / 热点 / 吃瓜 / 资源），回到顶部再显示。
     val showSubtabs by remember(gridState) {
         derivedStateOf {
             gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 16
         }
     }
+    // 点击频道 / 二级标签 / 首页按钮或下拉刷新时，显示顶部红色刷新圈。
+    var showRefreshIndicator by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.refreshTrigger) {
+        if (vm.refreshTrigger > 0) {
+            showRefreshIndicator = true
+            delay(850)
+            showRefreshIndicator = false
+        }
+    }
+    val pullState = rememberPullToRefreshState()
 
     Column(modifier = Modifier.fillMaxSize().background(CardWhite)) {
         HomeTopBar(vm, showSubtabs = showSubtabs, onSearchClick = onOpenSearch)
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (vm.homeTab == HomeTab.COMMUNITY && query.isEmpty()) {
-                CommunitySection(vm)
-                return@Box
+        PullToRefreshBox(
+            isRefreshing = showRefreshIndicator,
+            onRefresh = { vm.triggerRefresh() },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = showRefreshIndicator,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = CardWhite,
+                    color = Color(0xFFFF2442)
+                )
             }
-            // 知乎：仿知乎「推荐」单列问答信息流
-            if (vm.homeTab == HomeTab.DISCOVER && vm.discoverTab == DiscoverTab.ZHIHU && query.isEmpty()) {
-                ZhihuFeedList(vm, onOpenZhihuPost, Modifier.fillMaxSize())
-                return@Box
-            }
-            val posts = if (query.isNotEmpty()) {
-                SearchIndex.posts(vm.state, query)
-                    .filter { it.kind != PostKind.BOUNTY } // 悬赏功能暂未开放
-                    .sortedByDescending { it.createdAt }
-            } else {
-                homeFeedPosts(vm)
-            }
-            if (posts.isEmpty()) {
-                val (icon, title, body) = when {
-                    query.isNotEmpty() -> Triple(
-                        Icons.Rounded.Search,
-                        "没有找到「$query」",
-                        "换个关键词试试，支持搜索帖子标题、正文、标签、社群与原创资源。"
-                    )
-                    vm.homeTab == HomeTab.COMMUNITY -> Triple(
-                        Icons.Rounded.Explore,
-                        "还没有社区",
-                        "社区列表为空，请稍后重试或联系管理员。"
-                    )
-                    vm.homeTab == HomeTab.FOLLOW -> Triple(
-                        Icons.Rounded.Explore,
-                        "关注流还是空的",
-                        "加入社群或关注创作者后，他们的内容会出现在这里。"
-                    )
-                    else -> Triple(
-                        Icons.Rounded.Explore,
-                        "还没有内容",
-                        "点击底部红色「+」发布第一条内测内容。"
-                    )
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (vm.homeTab == HomeTab.COMMUNITY && query.isEmpty()) {
+                    CommunitySection(vm)
+                    return@Box
                 }
-                EmptyState(icon = icon, title = title, body = body)
-            } else {
-                HomePostGrid(vm = vm, posts = posts, gridState = gridState)
+                // 知乎：仿知乎「推荐」单列问答信息流
+                if (vm.homeTab == HomeTab.DISCOVER && vm.discoverTab == DiscoverTab.ZHIHU && query.isEmpty()) {
+                    ZhihuFeedList(vm, onOpenZhihuPost, Modifier.fillMaxSize())
+                    return@Box
+                }
+                val posts = if (query.isNotEmpty()) {
+                    SearchIndex.posts(vm.state, query)
+                        .filter { it.kind != PostKind.BOUNTY } // 悬赏功能暂未开放
+                        .sortedByDescending { it.createdAt }
+                } else {
+                    homeFeedPosts(vm)
+                }
+                if (posts.isEmpty()) {
+                    val (icon, title, body) = when {
+                        query.isNotEmpty() -> Triple(
+                            Icons.Rounded.Search,
+                            "没有找到「$query」",
+                            "换个关键词试试，支持搜索帖子标题、正文、标签、社群与原创资源。"
+                        )
+                        vm.homeTab == HomeTab.COMMUNITY -> Triple(
+                            Icons.Rounded.Explore,
+                            "还没有社区",
+                            "社区列表为空，请稍后重试或联系管理员。"
+                        )
+                        vm.homeTab == HomeTab.FOLLOW -> Triple(
+                            Icons.Rounded.Explore,
+                            "关注流还是空的",
+                            "加入社群或关注创作者后，他们的内容会出现在这里。"
+                        )
+                        else -> Triple(
+                            Icons.Rounded.Explore,
+                            "还没有内容",
+                            "点击底部红色「+」发布第一条内测内容。"
+                        )
+                    }
+                    EmptyState(icon = icon, title = title, body = body)
+                } else {
+                    HomePostGrid(vm = vm, posts = posts, gridState = gridState)
+                }
             }
         }
     }

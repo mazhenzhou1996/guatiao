@@ -536,6 +536,9 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     var toastNonce: Int by mutableIntStateOf(0)
         private set
 
+    var refreshTrigger: Int by mutableIntStateOf(0)
+        private set
+
     private fun loadInitialState(): AppState {
         val loaded = store.load()
         if (loaded != null) return loaded
@@ -704,6 +707,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         searchQuery = ""
         // 再点一次「社区」回到关注社区列表，社区内部不再保留返回箭头。
         if (tab == HomeTab.COMMUNITY) channelCommunityId = null
+        triggerRefresh()
     }
 
     /** 点顶部「社区」：始终回到社区主页（关注社区 + 社区热帖），不进入某个具体社区。 */
@@ -718,6 +722,25 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectDiscoverTab(tab: DiscoverTab) {
         discoverTab = tab
+        triggerRefresh()
+    }
+
+    /** 点击顶栏/底栏频道、二级标签或下拉刷新时，拉取最新云端状态并触发顶部红色刷新圈。 */
+    fun triggerRefresh() {
+        refreshTrigger += 1
+        val session = currentSession ?: return
+        OnlineApi.background({
+            try {
+                val dirty = synchronized(syncLock) { syncDirty }
+                if (dirty) {
+                    retryPendingPush()
+                } else {
+                    val snapshot = OnlineApi.fetchState(session.token)
+                    applyServerSnapshot(session, snapshot)
+                }
+            } catch (_: Exception) {
+            }
+        })
     }
 
     fun updateSearchQuery(value: String) {
