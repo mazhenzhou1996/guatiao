@@ -19,6 +19,16 @@ data class Session(
     val displayName: String
 )
 
+data class RemoteNotification(
+    val id: Long,
+    val type: String,
+    val title: String,
+    val body: String,
+    val postId: String?,
+    val createdAt: Long,
+    val read: Boolean
+)
+
 class ApiException(message: String) : Exception(message)
 
 class SessionStore(context: Context) {
@@ -137,6 +147,32 @@ object OnlineApi {
         val stateEl = obj.get("state")
         if (stateEl == null || stateEl.isJsonNull) return null
         return gson.fromJson(stateEl, AppState::class.java)
+    }
+
+    @Throws(ApiException::class)
+    fun fetchNotifications(token: String): List<RemoteNotification> {
+        val text = request("GET", "/api/notifications", token, null)
+        val arr = JsonParser.parseString(text).asJsonObject.getAsJsonArray("items") ?: return emptyList()
+        return arr.mapNotNull { el ->
+            runCatching {
+                val o = el.asJsonObject
+                RemoteNotification(
+                    id = o.get("id").asLong,
+                    type = o.get("type").asString,
+                    title = o.get("title").asString,
+                    body = o.get("body")?.asString ?: "",
+                    postId = o.get("postId")?.takeIf { !it.isJsonNull }?.asString,
+                    createdAt = o.get("createdAt")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
+                    read = o.get("read")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+                )
+            }.getOrNull()
+        }
+    }
+
+    @Throws(ApiException::class)
+    fun markNotificationsRead(token: String, ids: List<Long>) {
+        val body = gson.toJson(mapOf("ids" to ids))
+        request("POST", "/api/notifications/read", token, body)
     }
 
     @Throws(ApiException::class)

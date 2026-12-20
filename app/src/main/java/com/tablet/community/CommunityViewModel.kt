@@ -23,6 +23,8 @@ import com.tablet.community.core.UserProfile
 import com.tablet.community.data.ApiException
 import com.tablet.community.data.CommunityStore
 import com.tablet.community.data.OnlineApi
+import com.tablet.community.data.PushHelper
+import com.tablet.community.data.RemoteNotification
 import com.tablet.community.data.Session
 import com.tablet.community.data.SessionStore
 import com.tablet.community.core.ME_ID
@@ -68,7 +70,45 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         if (savedSession != null) {
             refreshFromServer()
+            primePush(savedSession)
             startPolling()
+        }
+    }
+
+    /** 首次登录时把已有通知记为已读基线，只推送之后新产生的消息。 */
+    private fun primePush(session: Session) {
+        OnlineApi.background({
+            try {
+                val items = OnlineApi.fetchNotifications(session.token)
+                PushHelper.setLastSeenId(getApplication(), items.maxOfOrNull { it.id } ?: 0L)
+            } catch (_: Exception) {
+            }
+        })
+    }
+
+    /** 拉取未读通知：新消息弹出系统通知栏提醒。 */
+    private fun pollPush(session: Session) {
+        val ctx = getApplication<Application>()
+        try {
+            val items = OnlineApi.fetchNotifications(session.token)
+            val maxId = items.maxOfOrNull { it.id } ?: 0L
+            val last = PushHelper.lastSeenId(ctx)
+            if (last < 0L) {
+                PushHelper.setLastSeenId(ctx, maxId)
+                return
+            }
+            val fresh = items.filter { it.id > last && !it.read }.sortedBy { it.id }
+            if (fresh.isNotEmpty()) {
+                OnlineApi.postMain {
+                    if (currentSession?.token == session.token) {
+                        fresh.take(3).forEach { PushHelper.show(ctx, it) }
+                    }
+                }
+                PushHelper.setLastSeenId(ctx, fresh.maxOf { it.id })
+            } else if (maxId > last) {
+                PushHelper.setLastSeenId(ctx, maxId)
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -108,6 +148,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                             }
                         }
                     }
+                    pollPush(session)
                 } catch (_: Exception) {
                 }
             }
@@ -229,6 +270,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         selectedDetail = null
         openedCommunityId = null
         channelCommunityId = null
+        primePush(session)
         startPolling()
     }
 

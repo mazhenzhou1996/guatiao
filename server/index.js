@@ -74,6 +74,18 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at BIGINT NOT NULL,
   resolved BOOLEAN NOT NULL DEFAULT FALSE
 );
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGSERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  actor_name TEXT,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  post_id TEXT,
+  created_at BIGINT NOT NULL,
+  read BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, id DESC);
 `;
 
 async function initDb() {
@@ -331,20 +343,87 @@ async function handleGetState(account, res) {
   return json(res, 200, { state: merged });
 }
 
+async function notifyIfRealUser(client, userId, actorId, actorName, type, title, body, postId) {
+  if (!userId || userId === actorId || !userId.startsWith("u_")) return;
+  const real = await client.query("SELECT 1 FROM accounts WHERE id=$1", [userId]);
+  if (!real.rows.length) return;
+  await client.query(
+    "INSERT INTO notifications(user_id, actor_name, type, title, body, post_id, created_at) VALUES($1,$2,$3,$4,$5,$6,$7)",
+    [userId, actorName, type, title, String(body || "").slice(0, 300), postId || null, Date.now()]
+  );
+}
+
+/** 对比上传前后的状态：新评论、新点赞、新收藏 -> 给内容作者生成推送通知。 */
+async function diffAndNotify(client, oldShared, oldOverlay, newShared, newOverlay, account) {
+  const actorName = account.display_name || account.username;
+  const oldPosts = new Map((oldShared?.posts || []).map((p) => [p.id, p]));
+  const oldComments = new Map();
+  for (const p of oldShared?.posts || []) for (const c of p.comments || []) oldComments.set(c.id, { ...c, post: p });
+
+  for (const p of newShared.posts || []) {
+    const oldP = oldPosts.get(p.id);
+    const oldCommentIds = new Set((oldP?.comments || []).map((c) => c.id));
+    for (const c of p.comments || []) {
+      if (oldCommentIds.has(c.id)) continue;
+      await notifyIfRealUser(
+        client, p.authorId, account.id, actorName, "comment",
+        "有人评论了你的帖子", `${actorName}：${String(c.content || "").slice(0, 80)}`, p.id
+      );
+    }
+    if (oldP) {
+      const oldLiked = new Set(oldOverlay.likedPosts || []);
+      const oldFav = new Set(oldOverlay.favPosts || []);
+      if ((newOverlay.likedPosts || []).includes(p.id) && !oldLiked.has(p.id)) {
+        await notifyIfRealUser(client, p.authorId, account.id, actorName, "like", "有人赞了你的帖子", `${actorName} 赞了《${p.title}》`, p.id);
+      }
+      if ((newOverlay.favPosts || []).includes(p.id) && !oldFav.has(p.id)) {
+        await notifyIfRealUser(client, p.authorId, account.id, actorName, "favorite", "有人收藏了你的帖子", `${actorName} 收藏了《${p.title}》`, p.id);
+      }
+    }
+  }
+  const oldLikedC = new Set(oldOverlay.likedComments || []);
+  for (const cid of newOverlay.likedComments || []) {
+    if (oldLikedC.has(cid)) continue;
+    const info = oldComments.get(cid);
+    if (!info) continue;
+    await notifyIfRealUser(
+      client, info.authorId, account.id, actorName, "comment_like",
+      "有人赞了你的评论", `${actorName} 赞了你的评论：${String(info.content || "").slice(0, 60)}`, info.post?.id
+    );
+  }
+}
+
 async function handlePutState(req, res, account) {
   const body = await readBody(req);
   const state = body.state;
   if (!state || typeof state !== "object") return json(res, 400, { error: "state is required" });
   const { shared, overlay } = splitState(state, account);
-  await pool.query(
-    "INSERT INTO app_state(id, data, updated_at) VALUES(1,$1,$2) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
-    [JSON.stringify(shared), Date.now()]
-  );
-  await pool.query(
-    "INSERT INTO overlays(user_id, data, updated_at) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
-    [account.id, JSON.stringify(overlay), Date.now()]
-  );
-  return json(res, 200, { state: mergeState(shared, overlay) });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const oldSt = await client.query("SELECT data FROM app_state WHERE id=1");
+    const oldOv = await client.query("SELECT data FROM overlays WHERE user_id=$1", [account.id]);
+    const oldShared = oldSt.rows[0]?.data || null;
+    const oldOverlay = oldOv.rows[0]?.data || {};
+    await client.query(
+      "INSERT INTO app_state(id, data, updated_at) VALUES(1,$1,$2) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+      [JSON.stringify(shared), Date.now()]
+    );
+    await client.query(
+      "INSERT INTO overlays(user_id, data, updated_at) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+      [account.id, JSON.stringify(overlay), Date.now()]
+    );
+    if (oldShared) {
+      await diffAndNotify(client, oldShared, oldOverlay, shared, overlay, account);
+    }
+    await client.query("COMMIT");
+    return json(res, 200, { state: mergeState(shared, overlay) });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -398,6 +477,34 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === "GET" && path === "/api/state") return await handleGetState(account, res);
+    if (req.method === "GET" && path === "/api/notifications") {
+      const r = await pool.query(
+        "SELECT id, type, title, body, post_id, created_at, read FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 50",
+        [account.id]
+      );
+      return json(res, 200, {
+        items: r.rows.map((row) => ({
+          id: Number(row.id),
+          type: row.type,
+          title: row.title,
+          body: row.body,
+          postId: row.post_id,
+          createdAt: Number(row.created_at),
+          read: row.read,
+        })),
+        latestId: r.rows.length ? Number(r.rows[0].id) : 0,
+      });
+    }
+    if (req.method === "POST" && path === "/api/notifications/read") {
+      const body = await readBody(req);
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isFinite) : [];
+      if (ids.length) {
+        await pool.query("UPDATE notifications SET read=TRUE WHERE user_id=$1 AND id = ANY($2::bigint[])", [account.id, ids]);
+      } else {
+        await pool.query("UPDATE notifications SET read=TRUE WHERE user_id=$1", [account.id]);
+      }
+      return json(res, 200, { ok: true });
+    }
     if (req.method === "PUT" && path === "/api/state") return await handlePutState(req, res, account);
     if (req.method === "POST" && path === "/api/report") {
       const body = await readBody(req);

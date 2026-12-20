@@ -3,6 +3,7 @@
 
     <!-- 内测版完全离线运行：不申请网络、存储、相机等敏感权限。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
