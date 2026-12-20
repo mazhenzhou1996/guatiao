@@ -38,7 +38,7 @@ import com.tablet.community.core.Community
 /** 社区统计：成员数 · 内容数 · 观看次数（由内容互动量换算的展示数据）。 */
 fun communityStatsText(state: AppState, community: Community): String {
     val posts = state.posts.filter { it.communityId == community.id }
-    val viewRaw = posts.sumOf { it.likes * 180 + 420 } + community.memberCount * 3
+    val viewRaw = posts.sumOf { if (it.isSeed) it.likes * 180 + 420 else it.views } + community.memberCount * 3
     val viewText = if (viewRaw >= 10000) {
         String.format(java.util.Locale.CHINA, "%.1f万", viewRaw / 10000f)
     } else {

@@ -1,6 +1,9 @@
 package com.tablet.community
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,16 +76,73 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     private var syncDirty = false
     private var pendingSnapshot: AppState? = null
     private var syncWorkerRunning = false
+    private var syncFailureNotified = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     /** 轮询代次：退出登录/切换账号时递增，旧轮询线程自动退出。 */
     private var pollGeneration = 0
     private var pollingToken: String? = null
 
     init {
         if (savedSession != null) {
+            state = normalizeOwnState(state, savedSession)
             refreshFromServer()
             primePush(savedSession)
             startPolling(savedSession)
+            observeNetwork()
         }
+    }
+
+    /** 确保当前登录账号的资料存在且名称与服务端一致，避免新账号发帖时作者名不匹配而同步失败。 */
+    private fun normalizeOwnState(input: AppState, session: Session): AppState {
+        val existing = input.user(session.userId)
+        val profile = existing?.copy(
+            name = session.displayName,
+            handle = "@${session.username}",
+            isTestData = false
+        ) ?: UserProfile(
+            id = session.userId,
+            name = session.displayName,
+            handle = "@${session.username}",
+            bio = "瓜条社区用户",
+            badge = "社区成员",
+            followers = 0,
+            following = 0,
+            palette = (session.userId.hashCode() and 0x7FFFFFFF) % 8,
+            isTestData = false
+        )
+        val users = when {
+            existing == null -> input.users + profile
+            existing == profile -> input.users
+            else -> input.users.map { if (it.id == session.userId) profile else it }
+        }
+        val posts = input.posts.map { post ->
+            if (post.authorId == session.userId && !post.isSeed && post.authorName != session.displayName) {
+                post.copy(authorName = session.displayName)
+            } else {
+                post
+            }
+        }
+        return input.copy(users = users, posts = posts)
+    }
+
+    /** 网络恢复时立即重试未同步变更，不必等下一轮 15 秒轮询。 */
+    private fun observeNetwork() {
+        if (networkCallback != null) return
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                retryPendingPush()
+            }
+        }
+        networkCallback = callback
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+    }
+
+    private fun stopNetworkObserver() {
+        val callback = networkCallback ?: return
+        networkCallback = null
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching { cm?.unregisterNetworkCallback(callback) }
     }
 
     /** 首次登录时把已有通知记为已读基线，只推送之后新产生的消息。 */
@@ -123,13 +183,34 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applyServerSnapshot(session: Session, snapshot: StateSnapshot) {
-        val remote = snapshot.state ?: return
+        val remoteRaw = snapshot.state ?: return
+        val remote = normalizeOwnState(remoteRaw, session)
         OnlineApi.postMain {
             val dirty = synchronized(syncLock) { syncDirty }
             if (currentSession?.token == session.token && !dirty) {
-                state = remote
-                synchronized(syncLock) { stateVersion = snapshot.version }
-                store.save(remote)
+                val local = normalizeOwnState(state, session)
+                val remoteIds = remote.posts.mapTo(HashSet()) { it.id }
+                // 若上次发布因旧版本同步失败只留在本地，刷新时保留并自动补传，避免帖子消失。
+                val localOnly = local.posts.filter {
+                    it.authorId == session.userId && !it.isSeed && it.id !in remoteIds
+                }
+                if (localOnly.isNotEmpty()) {
+                    val mergedLocal = remote.copy(posts = localOnly + remote.posts)
+                    state = mergedLocal
+                    store.save(mergedLocal)
+                    synchronized(syncLock) {
+                        stateVersion = snapshot.version
+                        pendingSnapshot = mergedLocal
+                        syncDirty = true
+                        syncFailureNotified = false
+                    }
+                    startSyncWorker(session)
+                    notify("检测到上次未同步的发布，正在自动重试")
+                } else {
+                    state = remote
+                    synchronized(syncLock) { stateVersion = snapshot.version }
+                    store.save(remote)
+                }
             }
         }
     }
@@ -190,6 +271,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     override fun onCleared() {
         stopPolling()
+        stopNetworkObserver()
         super.onCleared()
     }
 
@@ -199,6 +281,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         synchronized(syncLock) {
             pendingSnapshot = state
             syncDirty = true
+            syncFailureNotified = false
         }
         startSyncWorker(session)
     }
@@ -237,6 +320,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (pendingSnapshot == snapshot) {
                                     pendingSnapshot = null
                                     syncDirty = false
+                                    syncFailureNotified = false
                                 }
                             }
                             val mergedState = merged.state
@@ -270,9 +354,17 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                         } catch (e: Exception) {
                             attempt += 1
                             if (attempt >= 3) {
-                                OnlineApi.postMain {
-                                    if (currentSession?.token == session.token) {
-                                        notify("同步失败，联网后会自动重试")
+                                val shouldNotify = synchronized(syncLock) {
+                                    if (syncFailureNotified) false else {
+                                        syncFailureNotified = true
+                                        true
+                                    }
+                                }
+                                if (shouldNotify) {
+                                    OnlineApi.postMain {
+                                        if (currentSession?.token == session.token) {
+                                            notify("同步失败，联网后会自动重试")
+                                        }
                                     }
                                 }
                                 return@background
@@ -312,20 +404,8 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         OnlineApi.background({
             try {
                 val session = OnlineApi.register(inviteCode, username, password, displayName)
-                val profile = UserProfile(
-                    id = session.userId,
-                    name = session.displayName,
-                    handle = "@${session.username}",
-                    bio = "瓜条社区用户",
-                    badge = "社区成员",
-                    followers = 0,
-                    following = 0,
-                    palette = (session.userId.hashCode() and 0x7FFFFFFF) % 8,
-                    isTestData = false
-                )
                 val local = state
-                val seeded = local.copy(
-                    users = local.users.filter { it.id != session.userId } + profile,
+                val seeded = normalizeOwnState(local, session).copy(
                     joinedCommunityIds = local.communities.map { it.id }.toSet()
                 )
                 val remote = OnlineApi.fetchState(session.token)
@@ -355,20 +435,8 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val session = OnlineApi.login(username, password)
                 val remote = OnlineApi.fetchState(session.token)
-                val profile = UserProfile(
-                    id = session.userId,
-                    name = session.displayName,
-                    handle = "@${session.username}",
-                    bio = "瓜条社区用户",
-                    badge = "社区成员",
-                    followers = 0,
-                    following = 0,
-                    palette = (session.userId.hashCode() and 0x7FFFFFFF) % 8,
-                    isTestData = false
-                )
                 val local = state
-                val seeded = local.copy(
-                    users = local.users.filter { it.id != session.userId } + profile,
+                val seeded = normalizeOwnState(local, session).copy(
                     joinedCommunityIds = local.communities.map { it.id }.toSet()
                 )
                 val chosen = if (remote.state != null) {
@@ -393,7 +461,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         ME_ID = session.userId
         sessionStore.save(session)
         currentSession = session
-        val resolved = snapshot.state ?: fallback
+        val resolved = normalizeOwnState(snapshot.state ?: fallback, session)
         state = resolved
         synchronized(syncLock) {
             stateVersion = snapshot.version
@@ -412,10 +480,12 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         channelCommunityId = null
         primePush(session)
         startPolling(session)
+        observeNetwork()
     }
 
     fun logout() {
         stopPolling()
+        stopNetworkObserver()
         sessionStore.clear()
         store.clear()
         PushHelper.clear(getApplication())

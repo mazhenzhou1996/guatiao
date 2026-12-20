@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.1（联网版，约 17MB）**：[guatiao-v2.1.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.1/guatiao-v2.1.1.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.1.apk) ｜ [蓝奏云下载（密码：2qau）](https://wwatu.lanzouv.com/iFWkJ4kbo3ib)
+- **最新版本 v2.1.2（联网版，约 17MB）**：[guatiao-v2.1.2.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.2/guatiao-v2.1.2.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.2.apk)
+- 历史版本 v2.1.1：[guatiao-v2.1.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.1/guatiao-v2.1.1.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.1.apk) ｜ [蓝奏云下载（密码：2qau）](https://wwatu.lanzouv.com/iFWkJ4kbo3ib)
 - 历史版本 v2.1.0：[guatiao-v2.1.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.0/guatiao-v2.1.0.apk)
 - 历史版本 v2.0.0：[guatiao-v2.0.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.0.0/guatiao-v2.0.0.apk)
 - 历史版本 v1.0.1（离线演示版）：[guatiao-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
@@ -13,6 +14,13 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.2（2026-12-20）
+
+- 修复新注册账号首次发帖时本地缺少账号资料、作者名与服务端不一致导致一直同步失败的问题
+- 同步失败并刷新后，自己刚发布的帖子不再丢失，会保留置顶并自动补传
+- 新增网络恢复监听，联网后立即重试未同步内容；同步失败提示只提醒一次
+- 新发布帖子的浏览量从 0 开始，不再套用种子帖的阅读量换算
 
 ### v2.1.1（2026-12-20）
 

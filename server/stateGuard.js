@@ -512,6 +512,7 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState, accoun
       media: sanitizeMedia(post.media ?? [], post.kind),
       video: sanitizeVideo(post.video ?? null, post.kind),
       likes: post.likedByMe ? 1 : 0,
+      views: 0,
       likedByMe: false,
       favorites: post.favoritedByMe ? 1 : 0,
       favoritedByMe: false,

@@ -490,7 +490,7 @@ private fun ProfilePostRow(vm: CommunityViewModel, post: Post) {
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ProfileStat(Icons.Rounded.Headset, formatCount(post.likes * 150 + 520))
+                ProfileStat(Icons.Rounded.Headset, formatCount(post.viewTotal))
                 Spacer(Modifier.width(12.dp))
                 ProfileStat(
                     if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

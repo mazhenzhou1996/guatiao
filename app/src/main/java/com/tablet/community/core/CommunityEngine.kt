@@ -367,6 +367,7 @@ class CommunityEngine {
             media = media,
             video = video,
             likes = 0,
+            views = 0,
             likedByMe = false,
             favorites = 0,
             favoritedByMe = false,

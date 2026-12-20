@@ -253,7 +253,7 @@ internal fun ZhihuFeedCard(post: Post, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(10.dp))
-        val viewRaw = post.likes * 150 + 520
+        val viewRaw = post.viewTotal
         val viewText = if (viewRaw >= 10000) {
             String.format(java.util.Locale.CHINA, "%.1f万", viewRaw / 10000f)
         } else {
@@ -333,7 +333,7 @@ fun ZhihuDetailPage(
     val authorPalette = ((answerAuthor.hashCode() and 0x7FFFFFFF) % 8)
     val answerCount = post.comments.size.coerceAtLeast(1)
     val followCount = post.likes * 3 + 12
-    val readRaw = post.likes * 150 + 520
+    val readRaw = post.viewTotal
     val readText = if (readRaw >= 10000) {
         String.format(java.util.Locale.CHINA, "%.1f万人", readRaw / 10000f)
     } else {

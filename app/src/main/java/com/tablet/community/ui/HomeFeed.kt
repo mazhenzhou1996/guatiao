@@ -543,7 +543,7 @@ private fun HotPostRow(post: Post, communityName: String, lastReplyAt: Long, onC
         )
         Spacer(Modifier.height(3.dp))
         Text(
-            text = "$communityName · 点赞 ${formatCount(post.likes)} · 回复 ${post.comments.size} · 阅读 ${formatCount(post.likes * 150 + 520)}",
+            text = "$communityName · 点赞 ${formatCount(post.likes)} · 回复 ${post.comments.size} · 阅读 ${formatCount(post.viewTotal)}",
             color = InkFaint,
             fontSize = 10.5.sp,
             maxLines = 1
@@ -674,7 +674,7 @@ private fun ForumPostRow(
             Spacer(Modifier.width(18.dp))
             PostStatItem(icon = Icons.Rounded.ChatBubbleOutline, count = post.comments.size)
             Spacer(Modifier.width(18.dp))
-            PostStatItem(icon = Icons.Rounded.Headset, count = post.likes * 150 + 520)
+            PostStatItem(icon = Icons.Rounded.Headset, count = post.viewTotal)
             Spacer(Modifier.weight(1f))
             if (post.comments.isNotEmpty()) {
                 Text(
@@ -1170,7 +1170,7 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        text = formatCount(post.likes * 150 + 520),
+                        text = formatCount(post.viewTotal),
                         color = Color(0xFF7F7B75),
                         fontSize = 12.sp,
                         lineHeight = 16.sp

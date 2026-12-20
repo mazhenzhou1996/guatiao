@@ -151,6 +151,7 @@ data class Post(
     val media: List<PostMedia> = emptyList(),
     val video: VideoAttachment? = null,
     val likes: Int = 0,
+    val views: Int = 0,
     val likedByMe: Boolean = false,
     val favorites: Int = 0,
     val favoritedByMe: Boolean = false,
@@ -159,6 +160,10 @@ data class Post(
     val isSeed: Boolean = true,
     val isTestData: Boolean = true
 ) {
+    /** 种子帖沿用展示数据；用户新发布的帖子浏览量从 0 开始，不使用种子热度换算。 */
+    val viewTotal: Int
+        get() = if (isSeed) likes * 150 + 520 else views
+
     /** 热度仅用于本地排序，不涉及任何线上推荐服务。 */
     val hotScore: Int
         get() = likes * 2 + favorites * 3 + comments.size * 6 +

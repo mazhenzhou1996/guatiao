@@ -287,7 +287,7 @@ fun PostCard(
             )
             Spacer(Modifier.width(3.dp))
             Text(
-                text = formatCount(post.likes * 150 + 520),
+                text = formatCount(post.viewTotal),
                 color = InkFaint,
                 fontSize = 11.sp,
                 maxLines = 1
