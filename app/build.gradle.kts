@@ -10,10 +10,13 @@ plugins {
 // keyAlias=...
 // keyPassword=...
 val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = java.util.Properties()
+val keystoreProps = mutableMapOf<String, String>()
 val hasReleaseSigning = keystorePropsFile.exists()
 if (hasReleaseSigning) {
-    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+    keystorePropsFile.readLines().forEach { line ->
+        val idx = line.indexOf('=')
+        if (idx > 0) keystoreProps[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+    }
 }
 
 // 版本号只在这里维护一处
@@ -31,17 +34,17 @@ android {
         versionCode = 21
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
-        buildConfigField("String", "API_BASE", "\"https://guatiao-api.onrender.com\"")
+        buildConfigField("String", "API_BASE", "\"https://guatiao-api.vercel.app\"")
         vectorDrawables { useSupportLibrary = true }
     }
 
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = file(keystoreProps["storeFile"])
+                storePassword = keystoreProps["storePassword"]
+                keyAlias = keystoreProps["keyAlias"]
+                keyPassword = keystoreProps["keyPassword"]
             }
         }
     }

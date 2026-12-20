@@ -81,7 +81,7 @@ function databaseSsl() {
 const pool = new Pool({
   connectionString: DATABASE_URL,
   ssl: databaseSsl(),
-  max: 5,
+  max: process.env.VERCEL ? 1 : 5,
 });
 
 const SCHEMA_SQL = `
@@ -539,8 +539,15 @@ async function handleAdminDeletePost(req, res) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+let initPromise = null;
+function ensureInit() {
+  if (!initPromise) initPromise = initDb();
+  return initPromise;
+}
+
+export default async function handler(req, res) {
   try {
+    await ensureInit();
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname;
 
@@ -660,11 +667,14 @@ const server = http.createServer(async (req, res) => {
     if (e.status) return json(req, res, e.status, { error: e.message });
     return json(req, res, 500, { error: "服务器开小差了，请稍后再试" });
   }
-});
+}
 
-initDb()
-  .then(() => server.listen(PORT, "0.0.0.0", () => console.log(`guatiao server listening on ${PORT}`)))
-  .catch((e) => {
-    console.error("initDb failed", e);
-    process.exit(1);
-  });
+if (!process.env.VERCEL) {
+  const server = http.createServer(handler);
+  ensureInit()
+    .then(() => server.listen(PORT, "0.0.0.0", () => console.log(`guatiao server listening on ${PORT}`)))
+    .catch((e) => {
+      console.error("initDb failed", e);
+      process.exit(1);
+    });
+}
