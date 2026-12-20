@@ -14,7 +14,7 @@ jobs:
           git config user.name "Smith"
           git config user.email "mazhenzhou1996@users.noreply.github.com"
           git am v2.1.0.patch
-          git rm -q v2.1.0.patch .github/workflows/apply-patch.yml
+          git rm -q v2.1.0.patch .github/workflows/build-apk.yml
           git commit --amend --no-edit
           git tag v2.1.0
           git push origin HEAD:main v2.1.0
