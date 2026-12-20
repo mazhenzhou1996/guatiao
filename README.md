@@ -4,10 +4,49 @@
 
 ## 下载安装包
 
-- **当前源码版本 v2.1.0**（联网版）：尚未发布安装包。发布前请先按 [修复与发布说明](修复与发布说明.md) 部署后端、生成 Gradle Wrapper 并用正式签名打包。
-- 历史版本 v1.0.1（离线演示版，约 17MB）：[瓜条-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)，包名为 `com.tablet.community.debug`，与正式包共存；该版本无后端、无登录。
+- **最新版本 v2.1.0（联网版，约 17MB）**：[guatiao-v2.1.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.0/guatiao-v2.1.0.apk)
+- 历史版本 v2.0.0：[guatiao-v2.0.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.0.0/guatiao-v2.0.0.apk)
+- 历史版本 v1.0.1（离线演示版）：[guatiao-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
+- 历史版本 v1.0.0（首个版本）：[tablet-home-debug.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.0/tablet-home-debug.apk)
 - 全部版本：[GitHub Releases](https://github.com/mazhenzhou1996/guatiao/releases)
 - 在线网页版（横屏，静态演示数据，不与 App 同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
+
+## 更新历史
+
+### v2.1.0（2026-12-20）
+
+- 新增联网后端：接入 Netlify Functions + Prisma Postgres，线上地址 `https://guatiao-api.netlify.app`
+- 支持邀请码注册、账号密码登录，邀请码由环境变量配置
+- 帖子、评论、点赞、收藏、关注等数据多端同步
+- 服务端状态合并与并发版本保护，避免覆盖他人内容
+- 新增评论、点赞、收藏通知轮询提醒
+- 修复同步队列丢变更、退出登录后账号串数据、内容 ID 冲突等问题
+- 移除普通用户的“恢复内测初始数据”入口
+- release 包支持混淆、资源压缩与 `keystore.properties` 正式签名配置
+
+### v2.0.0（2026-12-20）
+
+- 新增知乎社区与知乎样式问答页面、问答详情
+- 大集页面复刻小红书市集布局
+- 社区热帖显示点赞、回复、阅读数量
+- 写想法、预览、发布页改版，搜索改为按钮进入搜索页
+- 个人主页帖子/收藏/点赞/浏览记录改为瀑布流
+- 优化发现刷新动画、文字图片发帖比例、详情页与社区卡片交互
+
+### v1.0.1（2026-12-18）
+
+- 顶栏四频道：关注 / 发现 / 社区 / 问答
+- 社区频道改为关注列表 + 社区主页 + 贴吧式社区内页，支持上滑收起头部
+- 问答频道暂未开放占位
+- 详情页全屏化、左返回与种子帖去重
+- 安装包命名去掉 debug 后缀
+
+### v1.0.0（2026-12-17）
+
+- 首个可用版本：平板大屏社区界面
+- 首页横屏四列瀑布流整改
+- 底部导航与空白占位页
+- 基础社区种子内容
 
 ## 当前功能
 
