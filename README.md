@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.5（联网版，约 17MB）**：[guatiao-v2.1.5.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.5/guatiao-v2.1.5.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.5.apk)
+- **最新版本 v2.1.6（联网版，约 17MB）**：[guatiao-v2.1.6.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.6/guatiao-v2.1.6.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.6.apk) ｜ [蓝奏云下载（密码：b88n）](https://wwatu.lanzouv.com/iKLgF4kd19jc)
+- 历史版本 v2.1.5：[guatiao-v2.1.5.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.5/guatiao-v2.1.5.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.5.apk)
 - 历史版本 v2.1.4：[guatiao-v2.1.4.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.4/guatiao-v2.1.4.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.4.apk)
 - 历史版本 v2.1.3：[guatiao-v2.1.3.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.3/guatiao-v2.1.3.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.3.apk)
 - 历史版本 v2.1.2：[guatiao-v2.1.2.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.2/guatiao-v2.1.2.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.2.apk)
@@ -17,6 +18,14 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.6（2026-12-21）
+
+- 评论区支持回复评论以及回复的回复（多级嵌套），点击评论或任意回复的整行内容区域即可进入回复
+- 点击输入框或点击回复时，底部弹出全宽加高的大输入框，下方提供图片、表情按钮与红色发送 / 回复按钮
+- 回复文字改为黑色，「回复」后的网名显示为灰色，去掉全角括号；评论下的回复只显示回复内容，回复的回复显示「回复 网名：回复内容」
+- 评论下的回复默认只显示 1 条，点击展开每次多显示 5 条，未展示完时显示「展开更多回复」，直到全部展开后支持「收起回复」
+- 「展开 N 条回复」「展开更多回复」「收起回复」去掉前导横线，统一放在评论回复末尾并与回复正文左对齐
 
 ### v2.1.5（2026-12-20）
 

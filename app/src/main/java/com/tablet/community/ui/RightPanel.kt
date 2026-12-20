@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +56,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
@@ -86,12 +89,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import android.widget.Toast
 import androidx.compose.ui.text.TextStyle
@@ -484,8 +489,11 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
 
     var input by remember(post.id) { mutableStateOf("") }
     var replyTo by remember(post.id) { mutableStateOf<String?>(null) }
+    var replyTargetId by remember(post.id) { mutableStateOf<String?>(null) }
+    var composerExpanded by remember(post.id) { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val commentFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val firstMedia = post.media.firstOrNull()
     var mediaSheetOpen by remember(post.id) { mutableStateOf(false) }
     var actionComment by remember(post.id) { mutableStateOf<Comment?>(null) }
@@ -501,12 +509,33 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
-    fun startReply(authorName: String) {
+    fun startReply(authorName: String, parentCommentId: String? = null) {
         replyTo = authorName
-        if (!input.contains("@$authorName")) {
-            input = "回复 @$authorName：$input"
+        replyTargetId = parentCommentId
+        composerExpanded = true
+        runCatching { commentFocus.requestFocus() }
+        keyboard?.show()
+    }
+
+    fun publishComment() {
+        val content = input.trim()
+        if (content.length < 2) return
+        val result = vm.addComment(post.id, content, replyTo, replyTargetId)
+        if (result.ok) {
+            input = ""
+            replyTo = null
+            replyTargetId = null
+            composerExpanded = false
+            keyboard?.hide()
         }
-        commentFocus.requestFocus()
+    }
+
+    LaunchedEffect(composerExpanded) {
+        if (composerExpanded) {
+            delay(80)
+            runCatching { commentFocus.requestFocus() }
+            keyboard?.show()
+        }
     }
 
     val portrait = LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
@@ -958,8 +987,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                             lineHeight = 18.sp
                         )
                     } else {
-                        var expandedReplies by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
-                        var expandedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
+                        var threadShowCount by remember(post.id) { mutableStateOf<Map<String, Int>>(emptyMap()) }
                         val allComments = post.comments
                         val topLevel = allComments.filter { it.parentId.isNullOrEmpty() }
                             .sortedByDescending { it.createdAt }
@@ -968,10 +996,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                         topLevel.forEach { comment ->
                             CommentRow(
                                 comment = comment,
-                                canReply = comment.authorId != ME_ID,
+                                canReply = true,
                                 canLike = true,
                                 onLike = { vm.toggleCommentLike(post.id, comment.id) },
-                                onReply = { startReply(comment.authorName) },
+                                onReply = { startReply(comment.authorName, comment.id) },
                                 onReport = { vm.openCommentReport(post.id, comment.id) },
                                 isPostAuthor = comment.authorId == post.authorId,
                                 disliked = dislikedComments.contains(comment.id),
@@ -980,9 +1008,14 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                             )
                             val replies = childrenOf(comment.id)
                             if (replies.isNotEmpty()) {
-                                val showAllReplies = expandedComments.contains(comment.id)
-                                val hiddenTotal = (replies.size - 1).coerceAtLeast(0) + replies.sumOf { childrenOf(it.id).size }
-                                val visibleReplies = if (showAllReplies) replies else replies.take(1)
+                                // 每条评论只用一个统一计数：默认展示 1 条（含该回复下的回复），每次点击多展示 5 条，直到全部展示
+                                val limit = threadShowCount[comment.id] ?: 1
+                                val visibleReplies = replies.take(limit)
+                                val hiddenCount = (replies.size - visibleReplies.size) + visibleReplies.sumOf { r ->
+                                    val c = childrenOf(r.id).size
+                                    (c - minOf(c, limit)).coerceAtLeast(0)
+                                }
+                                val hasMoreTotal = replies.size > 1 || replies.any { childrenOf(it.id).isNotEmpty() }
                                 Spacer(Modifier.height(2.dp))
                                 Column(modifier = Modifier.padding(start = 42.dp)) {
                                     visibleReplies.forEach { reply ->
@@ -991,57 +1024,44 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                             avatarSize = 24.dp,
                                             showReplyTo = false,
                                             onLike = { vm.toggleCommentLike(post.id, reply.id) },
-                                            onReply = { startReply(reply.authorName) },
+                                            onReply = { startReply(reply.authorName, reply.id) },
                                             onReport = { vm.openCommentReport(post.id, reply.id) },
                                             isPostAuthor = reply.authorId == post.authorId,
                                             disliked = dislikedComments.contains(reply.id),
                                             onDislike = { dislikedComments = dislikedComments + reply.id },
                                             onLongPress = { actionComment = reply }
                                         )
-                                        val nested = if (showAllReplies) childrenOf(reply.id) else emptyList()
+                                        val nested = childrenOf(reply.id)
                                         if (nested.isNotEmpty()) {
-                                            val expanded = expandedReplies.contains(reply.id)
-                                            val visible = if (expanded) nested else nested.take(1)
-                                            Column(modifier = Modifier.padding(start = 32.dp)) {
-                                                visible.forEach { child ->
-                                                    ReplyRow(
-                                                        comment = child,
-                                                        avatarSize = 22.dp,
-                                                        showReplyTo = true,
-                                                        onLike = { vm.toggleCommentLike(post.id, child.id) },
-                                                        onReply = { startReply(child.authorName) },
-                                                        onReport = { vm.openCommentReport(post.id, child.id) },
-                                                        isPostAuthor = child.authorId == post.authorId,
-                                                        disliked = dislikedComments.contains(child.id),
-                                                        onDislike = { dislikedComments = dislikedComments + child.id },
-                                                        onLongPress = { actionComment = child }
-                                                    )
-                                                }
-                                                if (!expanded && nested.size > 1) {
-                                                    XhsExpandReplies(
-                                                        text = "展开 ${nested.size - 1} 条回复",
-                                                        onClick = { expandedReplies = expandedReplies + reply.id }
-                                                    )
-                                                }
-                                                if (expanded) {
-                                                    XhsExpandReplies(
-                                                        text = "收起回复",
-                                                        onClick = { expandedReplies = expandedReplies - reply.id }
-                                                    )
-                                                }
+                                            // 回复的回复与评论的回复保持同一起点，不再额外缩进
+                                            nested.take(limit).forEach { child ->
+                                                ReplyRow(
+                                                    comment = child,
+                                                    avatarSize = 22.dp,
+                                                    showReplyTo = true,
+                                                    onLike = { vm.toggleCommentLike(post.id, child.id) },
+                                                    onReply = { startReply(child.authorName, reply.id) },
+                                                    onReport = { vm.openCommentReport(post.id, child.id) },
+                                                    isPostAuthor = child.authorId == post.authorId,
+                                                    disliked = dislikedComments.contains(child.id),
+                                                    onDislike = { dislikedComments = dislikedComments + child.id },
+                                                    onLongPress = { actionComment = child }
+                                                )
                                             }
                                         }
                                     }
-                                    if (!showAllReplies && hiddenTotal > 0) {
+                                    // 所有展开/收起按钮统一放在同一块，并与评论的回复左对齐
+                                    if (hiddenCount > 0) {
                                         XhsExpandReplies(
-                                            text = "展开 $hiddenTotal 条回复",
-                                            onClick = { expandedComments = expandedComments + comment.id }
+                                            text = if (limit <= 1) "展开 $hiddenCount 条回复" else "展开更多回复",
+                                            onClick = {
+                                                threadShowCount = threadShowCount + (comment.id to (limit + 5))
+                                            }
                                         )
-                                    }
-                                    if (showAllReplies && hiddenTotal > 0) {
+                                    } else if (hasMoreTotal) {
                                         XhsExpandReplies(
                                             text = "收起回复",
-                                            onClick = { expandedComments = expandedComments - comment.id }
+                                            onClick = { threadShowCount = threadShowCount - comment.id }
                                         )
                                     }
                                 }
@@ -1056,100 +1076,180 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                 // 操作栏与评论区之间的分割线
                 ThinDivider(color = Line)
 
-                // 底部操作栏（尺寸、间距对齐小红书：输入框 36dp 高、左右内边距 13/12dp、图标 22dp、数字 16sp）
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (portrait) 13.dp else 0.dp,
-                            end = if (portrait) 6.dp else 0.dp,
-                            top = if (portrait) 10.dp else 10.dp,
-                            bottom = if (portrait) 10.dp else 0.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
+                // 底部操作栏：点击输入框或点击回复后展开为大输入框（小红书风格）
+                if (composerExpanded) {
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFFF4F4F4))
-                            .padding(start = 14.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .background(CardWhite)
+                            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "写评论",
-                            tint = InkFaint,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        BasicTextField(
-                            value = input,
-                            onValueChange = { if (it.length <= 120) input = it },
-                            singleLine = true,
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(commentFocus),
-                            textStyle = TextStyle(fontSize = 15.5.sp, color = Ink),
-                            cursorBrush = SolidColor(Orange),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (input.isEmpty()) {
-                                        Text(
-                                            text = if (replyTo != null) "回复 @$replyTo…" else "说点什么…",
-                                            color = InkFaint,
-                                            fontSize = 15.5.sp
-                                        )
+                                .fillMaxWidth()
+                                .heightIn(min = 96.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF4F4F4))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            BasicTextField(
+                                value = input,
+                                onValueChange = { if (it.length <= 300) input = it },
+                                maxLines = 6,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 76.dp)
+                                    .focusRequester(commentFocus)
+                                    .onFocusChanged { state -> if (state.isFocused) composerExpanded = true },
+                                textStyle = TextStyle(fontSize = 15.5.sp, color = Ink, lineHeight = 22.sp),
+                                cursorBrush = SolidColor(Orange),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (input.isEmpty()) {
+                                            Text(
+                                                text = if (replyTo != null) "回复 $replyTo…" else "说点什么…",
+                                                color = InkFaint,
+                                                fontSize = 15.5.sp
+                                            )
+                                        }
+                                        inner()
                                     }
-                                    inner()
                                 }
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        Toast.makeText(context, "图片功能暂未开放", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = "图片",
+                                    tint = InkSoft,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
-                        )
-                        if (input.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (input.length <= 290) input = input + "😀"
+                                    }
+                                    .padding(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEmotions,
+                                    contentDescription = "表情",
+                                    tint = InkSoft,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Orange)
-                                    .clickable {
-                                        val result = vm.addComment(post.id, input, replyTo)
-                                        if (result.ok) {
-                                            input = ""
-                                            replyTo = null
-                                        }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .background(if (input.isNotBlank()) Color(0xFFE23A2E) else Color(0x66E23A2E))
+                                    .clickable(enabled = input.isNotBlank()) { publishComment() }
+                                    .padding(horizontal = 24.dp, vertical = 9.dp)
                             ) {
                                 Text(
-                                    text = "发送",
+                                    text = if (replyTo != null) "回复" else "发送",
                                     color = Color.White,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
-                    XhsAction(
-                        icon = if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        text = formatCount(post.likes),
-                        active = post.likedByMe,
-                        onClick = { vm.toggleLike(post.id) }
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    XhsAction(
-                        icon = if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        text = formatCount(post.favorites),
-                        active = post.favoritedByMe,
-                        onClick = { vm.toggleFavorite(post.id) }
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    XhsAction(
-                        icon = Icons.Rounded.ChatBubbleOutline,
-                        text = formatCount(post.comments.size),
-                        active = false,
-                        onClick = {}
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (portrait) 13.dp else 0.dp,
+                                end = if (portrait) 6.dp else 0.dp,
+                                top = 10.dp,
+                                bottom = if (portrait) 10.dp else 0.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFFF4F4F4))
+                                .padding(start = 14.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "写评论",
+                                tint = InkFaint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            BasicTextField(
+                                value = input,
+                                onValueChange = { if (it.length <= 300) input = it },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(commentFocus)
+                                    .onFocusChanged { state -> if (state.isFocused) composerExpanded = true },
+                                textStyle = TextStyle(fontSize = 15.5.sp, color = Ink),
+                                cursorBrush = SolidColor(Orange),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (input.isEmpty()) {
+                                            Text(
+                                                text = if (replyTo != null) "回复 $replyTo…" else "说点什么…",
+                                                color = InkFaint,
+                                                fontSize = 15.5.sp
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                }
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        XhsAction(
+                            icon = if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            text = formatCount(post.likes),
+                            active = post.likedByMe,
+                            onClick = { vm.toggleLike(post.id) }
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        XhsAction(
+                            icon = if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            text = formatCount(post.favorites),
+                            active = post.favoritedByMe,
+                            onClick = { vm.toggleFavorite(post.id) }
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        XhsAction(
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            text = formatCount(post.comments.size),
+                            active = false,
+                            onClick = {
+                                replyTo = null
+                                replyTargetId = null
+                                composerExpanded = true
+                                runCatching { commentFocus.requestFocus() }
+                                keyboard?.show()
+                            }
+                        )
+                    }
                 }
             }
     }
@@ -1203,7 +1303,14 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                 onDismiss = { actionComment = null },
                 onReply = {
                     actionComment = null
-                    startReply(c.authorName)
+                    val all = post.comments
+                    val parent = all.firstOrNull { it.id == c.parentId }
+                    val anchor = when {
+                        c.parentId.isNullOrEmpty() -> c.id
+                        parent != null && parent.parentId.isNullOrEmpty() -> c.id
+                        else -> c.parentId
+                    }
+                    startReply(c.authorName, anchor)
                 },
                 onFavorite = {
                     val wasFav = favoritedComments.contains(c.id)
@@ -1477,7 +1584,10 @@ fun CommentRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = onLongPress),
+                .combinedClickable(
+                    onClick = { if (canReply) onReply() },
+                    onLongClick = onLongPress
+                ),
             verticalAlignment = Alignment.Top
         ) {
             InitialAvatar(
@@ -1589,8 +1699,22 @@ fun CommentRow(
 }
 
 // ---------------------------------------------------------------------------
-// 二级 / 三级回复：时间在内容下方，三级回复在内容前带 @回复人
+// 二级 / 三级回复：二级只显示（回复内容），三级显示 回复 网名：（回复内容）
 // ---------------------------------------------------------------------------
+private fun formatReplyContent(content: String, replyToAuthor: String?, showReplyTo: Boolean): AnnotatedString {
+    val clean = content.trim().replace(Regex("^回复\\s*@?[^：:]{1,40}[：:]\\s*"), "").trim().ifEmpty { content.trim() }
+    return if (showReplyTo && !replyToAuthor.isNullOrBlank()) {
+        buildAnnotatedString {
+            append("回复 ")
+            withStyle(SpanStyle(color = Color(0xFF9A9A9A))) { append(replyToAuthor) }
+            append("：")
+            append(clean)
+        }
+    } else {
+        buildAnnotatedString { append(clean) }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReplyRow(
@@ -1606,7 +1730,6 @@ private fun ReplyRow(
     onLongPress: () -> Unit = {}
 ) {
     val author = comment.authorId
-    val isThird = showReplyTo && comment.replyToAuthor != null
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1615,7 +1738,7 @@ private fun ReplyRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = onLongPress),
+                .combinedClickable(onClick = onReply, onLongClick = onLongPress),
             verticalAlignment = Alignment.Top
         ) {
             InitialAvatar(
@@ -1646,16 +1769,11 @@ private fun ReplyRow(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = if (isThird) {
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(color = Color(0xFF2B5A9E))) {
-                                append("@${comment.replyToAuthor} ")
-                            }
-                            append(comment.content)
-                        }
-                    } else {
-                        buildAnnotatedString { append(comment.content) }
-                    },
+                    text = formatReplyContent(
+                        content = comment.content,
+                        replyToAuthor = comment.replyToAuthor,
+                        showReplyTo = showReplyTo
+                    ),
                     color = Color(0xFF222222),
                     fontSize = 14.5.sp,
                     lineHeight = 22.sp
@@ -1728,23 +1846,16 @@ private fun ReplyRow(
 
 private val XhsGray = Color(0xFF9C9A95)
 
-/** 小红书风格的「展开 N 条回复」：短横线 + 文字。 */
+/** 「展开 N 条回复」/「收起回复」按钮，无前导横线。 */
 @Composable
 private fun XhsExpandReplies(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(start = 18.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
+            .padding(start = 32.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .width(22.dp)
-                .height(1.dp)
-                .background(Color(0xFFBDB9B3))
-        )
-        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
             color = Color(0xFF3A3733),

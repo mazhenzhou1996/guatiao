@@ -31,7 +31,8 @@ sealed interface CommunityAction {
     data class AddComment(
         val postId: String,
         val content: String,
-        val replyToAuthor: String? = null
+        val replyToAuthor: String? = null,
+        val parentId: String? = null
     ) : CommunityAction
 
     data class ToggleCommentLike(val postId: String, val commentId: String) : CommunityAction

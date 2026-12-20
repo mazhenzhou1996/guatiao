@@ -127,6 +127,7 @@ class CommunityEngine {
             likes = 0,
             likedByMe = false,
             replyToAuthor = action.replyToAuthor?.trim()?.takeIf { it.isNotEmpty() },
+            parentId = action.parentId?.trim()?.takeIf { it.isNotEmpty() },
             isTestData = true
         )
 

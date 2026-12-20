@@ -927,8 +927,13 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleCommunityJoin(communityId: String) = execute(CommunityAction.ToggleCommunityJoin(communityId))
 
-    fun addComment(postId: String, content: String, replyToAuthor: String? = null) =
-        execute(CommunityAction.AddComment(postId, content, replyToAuthor))
+    fun addComment(
+        postId: String,
+        content: String,
+        replyToAuthor: String? = null,
+        parentId: String? = null
+    ) =
+        execute(CommunityAction.AddComment(postId, content, replyToAuthor, parentId))
 
     // ------------------------------------------------------------------
     // 悬赏 / 资源 / 瓜子 / 消息 / 重置

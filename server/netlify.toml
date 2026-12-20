@@ -12,6 +12,6 @@
 
 [[redirects]]
   from = "/"
-  to = "/guatiao-v2.1.5.apk"
+  to = "/guatiao-v2.1.6.apk"
   status = 302
   force = true
