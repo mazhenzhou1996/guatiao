@@ -629,13 +629,6 @@ private fun ForumPostRow(
                 fontSize = 11.5.sp,
                 maxLines = 1
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = POST_IP,
-                color = InkFaint,
-                fontSize = 11.5.sp,
-                maxLines = 1
-            )
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Top) {

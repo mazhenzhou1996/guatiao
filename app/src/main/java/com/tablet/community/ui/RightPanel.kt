@@ -823,15 +823,6 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                     fontSize = 11.5.sp,
                                     maxLines = 1
                                 )
-                                Spacer(Modifier.width(7.dp))
-                                Text("·", color = InkGhost, fontSize = 11.5.sp)
-                                Spacer(Modifier.width(7.dp))
-                                Text(
-                        text = "IP：$POST_IP",
-                                    color = InkFaint,
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1
-                                )
                             }
                         }
                         Spacer(Modifier.width(16.dp))
@@ -1533,7 +1524,7 @@ fun CommentRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${formatRelativeTime(comment.createdAt)} ${ipRegionOf(comment.id)}",
+                        text = formatRelativeTime(comment.createdAt),
                         color = XhsGray,
                         fontSize = 12.5.sp,
                         maxLines = 1
@@ -1675,7 +1666,7 @@ private fun ReplyRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${formatRelativeTime(comment.createdAt)} ${ipRegionOf(comment.id)}",
+                        text = formatRelativeTime(comment.createdAt),
                         color = XhsGray,
                         fontSize = 12.sp,
                         maxLines = 1

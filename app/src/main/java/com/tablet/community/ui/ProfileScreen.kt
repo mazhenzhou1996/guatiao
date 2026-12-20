@@ -146,8 +146,6 @@ fun ProfileScreen(vm: CommunityViewModel) {
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("瓜条号：27720686870", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("IP：$POST_IP", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                     }
                 }
             }

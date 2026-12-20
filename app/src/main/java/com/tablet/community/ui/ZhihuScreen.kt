@@ -514,7 +514,7 @@ fun ZhihuDetailPage(
                 )
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    text = "${formatDateTime(post.createdAt)} · 山东",
+                    text = formatDateTime(post.createdAt),
                     color = ZhihuMuted,
                     fontSize = 12.5.sp
                 )
@@ -602,7 +602,7 @@ fun ZhihuDetailPage(
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "${zhihuShortDate(comment.createdAt)} · 山东",
+                                    text = zhihuShortDate(comment.createdAt),
                                     color = ZhihuMuted,
                                     fontSize = 12.sp
                                 )
