@@ -547,7 +547,6 @@ function ensureInit() {
 
 export default async function handler(req, res) {
   try {
-    await ensureInit();
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname;
 
@@ -564,6 +563,7 @@ export default async function handler(req, res) {
     if (req.method === "GET" && path === "/api/health") {
       return json(req, res, 200, { ok: true, time: Date.now() });
     }
+    await ensureInit();
     if (req.method === "POST" && path === "/api/auth/register") return await handleRegister(req, res);
     if (req.method === "POST" && path === "/api/auth/login") return await handleLogin(req, res);
 
@@ -669,7 +669,9 @@ export default async function handler(req, res) {
   }
 }
 
-if (!process.env.VERCEL) {
+const isMainModule =
+  process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+if (isMainModule) {
   const server = http.createServer(handler);
   ensureInit()
     .then(() => server.listen(PORT, "0.0.0.0", () => console.log(`guatiao server listening on ${PORT}`)))
