@@ -8,7 +8,7 @@ package com.tablet.community.core
  * - 真实现金、真实支付、真实文件下载均不在本版本范围内。
  */
 const val ME_ID = "u_me"
-const val SCHEMA_VERSION = 1
+const val SCHEMA_VERSION = 4
 const val DAILY_REWARD = 20
 const val MIN_BOUNTY_REWARD = 10
 const val MAX_RESOURCE_PRICE = 999
@@ -32,7 +32,8 @@ enum class DiscoverTab(val label: String) {
     HOT("热点"),
     GOSSIP("吃瓜"),
     RESOURCE("资源"),
-    WOOL("羊毛")
+    WOOL("羊毛"),
+    ZHIHU("知乎")
 }
 
 enum class AppDestination(val label: String) {

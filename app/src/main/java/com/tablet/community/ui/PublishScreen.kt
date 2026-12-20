@@ -1592,22 +1592,25 @@ private fun coverScheme(style: Int, variant: Int): CoverScheme {
 }
 
 @Composable
-private fun CoverCard(
+internal fun CoverCard(
     text: String,
     style: Int,
     variant: Int = 0,
     page: Int = 0,
     pageCount: Int = 1,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxFontRatio: Float = 0.24f,
+    cornerRadius: Dp = 12.dp
 ) {
     val s = ((style % 8) + 8) % 8
     val scheme = coverScheme(s, variant)
     BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .background(Brush.linearGradient(scheme.bg))
     ) {
         val wDp = (if (maxWidth.value.isFinite()) maxWidth.value else maxHeight.value * 0.75f).dp
+        val hDpValue = if (maxHeight.value.isFinite()) maxHeight.value else wDp.value * 1.3333f
         // 各风格的装饰层
         when (s) {
             0 -> {
@@ -1639,14 +1642,18 @@ private fun CoverCard(
             else -> MinimalDecor(scheme)
         }
         // 文字层：像小红书一样按宽度自动排版——能一行显示就一行，放不下再换行并相应缩小字号
-        val layout = coverTextLayout(text, wDp.value)
+        val layout = coverTextLayout(text, wDp.value, maxFontRatio, hDpValue)
         val lines = layout.first
         val base = layout.second
         val wrapped = lines.joinToString("\n")
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = (wDp * 0.12f).coerceAtLeast(10.dp), vertical = 8.dp)
+        ) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = wrapped,
@@ -1658,7 +1665,7 @@ private fun CoverCard(
                     maxLines = 12,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    textAlign = TextAlign.Center,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1839,131 +1846,88 @@ private fun MinimalDecor(scheme: CoverScheme) {
 /** 小红书品牌红。 */
 private val XhsRed = Color(0xFFFF2442)
 
-private const val COVER_CHARS_PER_LINE = 8
+private const val COVER_CHARS_PER_LINE = 6
 private const val COVER_LINES_PER_PAGE = 5
+private const val COVER_MAX_CHARS_PER_LINE = 7
 
 /**
- * 封面文字自适应排版：像小红书一样在 3:4 卡片里按可用宽度排字。
- * 优先单行（能一行放下就用一行），放不下再换行；在给定行数内取尽可能大的字号，
- * 前提是字号不能比最大字号小太多（否则宁可多换一行把字放大）。
+ * 按字数自适应折行（小红书式）：每行最多 7 个字，按总字数算出需要的行数（最多 5 行），
+ * 再把字尽量平均分配到每一行，避免最后一行只剩一两个字的孤行。
+ * 例：21 字 → 3 行 7/7/7；25 字 → 4 行 6/6/6/7；30 字 → 5 行 6/6/6/6/6。
+ */
+private fun coverBalancedLines(flat: String, maxCharsPerLine: Int = COVER_MAX_CHARS_PER_LINE, maxLines: Int = COVER_LINES_PER_PAGE): List<String> {
+    val n = flat.length
+    if (n == 0) return listOf("")
+    val lineCount = minOf(maxLines, (n + maxCharsPerLine - 1) / maxCharsPerLine).coerceAtLeast(1)
+    val capacity = maxCharsPerLine * maxLines
+    val text = if (n > capacity) flat.substring(0, capacity) else flat
+    val count = lineCount
+    val base = text.length / count
+    val extra = text.length % count
+    val lines = mutableListOf<String>()
+    var pos = 0
+    for (i in 0 until count) {
+        val len = base + if (i >= count - extra) 1 else 0
+        if (len > 0) {
+            lines.add(text.substring(pos, pos + len))
+            pos += len
+        }
+    }
+    return lines.ifEmpty { listOf("") }
+}
+
+/**
+ * 封面文字排版：固定「一行 6 个字、一页 5 行」。
+ * 行数由字数硬性决定，字号取不超过 66% 卡片宽度、且所有行都能放进宽度和高度里的最大值。
  * 返回：每行文本 + 字号（dp）。
  */
-private fun coverTextLayout(rawText: String, cardWidthDp: Float): Pair<List<String>, Float> {
-    val flat = rawText.replace("\n", " ").replace(Regex(" +"), " ").trim()
-    val maxFont = (cardWidthDp * 0.24f).coerceAtLeast(7f)
-    val maxWidth = cardWidthDp * 0.86f
-    val maxHeight = cardWidthDp * 1.3333f * 0.80f
+private fun coverTextLayout(
+    rawText: String,
+    cardWidthDp: Float,
+    maxFontRatio: Float = 0.24f,
+    cardHeightDp: Float = cardWidthDp * 1.3333f
+): Pair<List<String>, Float> {
+    // 分页标签里的换行只是排版符，先去掉再按每行 6 字重新排，避免把换行当成空格
+    val flat = rawText.replace("\r", "").replace("\n", "")
+        .replace(Regex(" +"), " ").trim()
+    val maxFont = (cardWidthDp * maxFontRatio).coerceAtLeast(7f)
+    val maxWidth = cardWidthDp * 0.76f
+    val maxHeight = cardHeightDp * 0.80f
     if (flat.isEmpty()) return Pair(listOf(""), (cardWidthDp * 0.117f).coerceAtLeast(7f))
-    val minAcceptFont = maxFont * 0.32f
-
-    fun fits(font: Float, maxLines: Int): List<String>? {
-        val wrapped = wrapCoverText(flat, font, maxWidth, maxLines) ?: return null
-        val lineH = font * 1.42f
-        if (wrapped.size * lineH > maxHeight) return null
-        return wrapped
+    // 像小红书一样按字数自适应：先按每行最多 7 字算需要几行，再把字数尽量均匀分到各行，
+    // 避免出现“最后一行只剩一两个字”的孤行；行数最多 5 行
+    val lines = coverBalancedLines(flat)
+    fun unitW(c: Char): Float = when {
+        c == ' ' -> 0.30f
+        c.code < 128 -> 0.60f
+        else -> 1.02f
     }
-
-    for (lineLimit in 1..COVER_LINES_PER_PAGE) {
-        var lo = 4f
-        var hi = maxFont
-        var bestFont = -1f
-        var bestLines: List<String>? = null
-        repeat(18) {
-            val mid = (lo + hi) / 2f
-            val lines = fits(mid, lineLimit)
-            if (lines != null) {
-                bestFont = mid
-                bestLines = lines
-                lo = mid
-            } else {
-                hi = mid
-            }
-        }
-        if (bestLines != null && (bestFont >= minAcceptFont || lineLimit == COVER_LINES_PER_PAGE)) {
-            return Pair(bestLines, bestFont.coerceIn(6.5f, maxFont))
-        }
-    }
-    return Pair(listOf(flat), (cardWidthDp * 0.117f).coerceAtLeast(7f))
-}
-
-/** 按估计字宽把文本折行；英文单词尽量不拆开，中文按字折行。超过 maxLines 返回 null。 */
-private fun wrapCoverText(text: String, font: Float, maxWidth: Float, maxLines: Int): List<String>? {
-    fun charW(c: Char): Float = when {
-        c == ' ' -> font * 0.30f
-        c.code < 128 -> font * 0.60f
-        else -> font * 1.02f
-    }
-    // 拆成 token：连续的 ASCII 非空格串为一个单词；中文一个字一个 token；空格单独
-    val tokens = mutableListOf<String>()
-    var i = 0
-    while (i < text.length) {
-        val c = text[i]
-        when {
-            c == ' ' -> {
-                tokens.add(" ")
-                i++
-            }
-            c.code < 128 -> {
-                var j = i
-                while (j < text.length && text[j] != ' ' && text[j].code < 128) j++
-                tokens.add(text.substring(i, j))
-                i = j
-            }
-            else -> {
-                tokens.add(c.toString())
-                i++
-            }
-        }
-    }
-    fun widthOf(s: String): Float {
+    val maxLineUnits = lines.maxOf { line ->
         var w = 0f
-        for (ch in s) w += charW(ch)
-        return w
-    }
-
-    val lines = mutableListOf<String>()
-    val cur = StringBuilder()
-    var curW = 0f
-    fun flush() {
-        if (cur.isNotEmpty()) {
-            lines.add(cur.toString().trim())
-            cur.setLength(0)
-            curW = 0f
-        }
-    }
-    for (token in tokens) {
-        val isSpace = token == " "
-        if (isSpace && cur.isEmpty()) continue
-        val tw = widthOf(token)
-        if (!isSpace && cur.isNotEmpty() && curW + tw > maxWidth) flush()
-        if (!isSpace && cur.isEmpty() && tw > maxWidth) {
-            // 单词本身比一行还宽：按字符拆开
-            for (ch in token) {
-                val cw = charW(ch)
-                if (cur.isNotEmpty() && curW + cw > maxWidth) flush()
-                cur.append(ch)
-                curW += cw
-            }
-        } else {
-            cur.append(token)
-            curW += tw
-        }
-    }
-    flush()
-    if (lines.isEmpty()) lines.add("")
-    return if (lines.size <= maxLines && lines.size <= 8) lines else null
+        for (ch in line) w += unitW(ch)
+        w
+    }.coerceAtLeast(1f)
+    val fitByWidth = maxWidth / maxLineUnits
+    val fitByHeight = maxHeight / (lines.size * 1.42f)
+    val font = minOf(maxFont, fitByWidth, fitByHeight).coerceAtLeast(6.5f)
+    return Pair(lines, font)
 }
 
-private fun coverPagesOf(text: String): List<String> {
+/** 把正文按「一行 6 字、一页 5 行」切成封面页，每页内部用换行符固定分行。 */
+internal fun coverPagesOf(text: String): List<String> {
     val flat = text.replace("\r", "").replace("\n", " ")
         .replace(Regex(" +"), " ")
         .trim()
     if (flat.isEmpty()) return listOf("")
     val capacity = COVER_CHARS_PER_LINE * COVER_LINES_PER_PAGE
     return flat.chunked(capacity).map { page ->
-        page.chunked(COVER_CHARS_PER_LINE).joinToString("\n")
+        coverBalancedLines(page).joinToString("\n")
     }
 }
+
+/** 旧帖子按 8 字/行存了封面页：渲染时按新规则（6 字/行、5 行/页）重新分页。 */
+internal fun coverRepaginate(labels: List<String>): List<String> =
+    coverPagesOf(labels.joinToString("") { it.replace("\n", "") })
 
 private fun displayNameOf(context: Context, uri: Uri): String {
     var name = "已选择的文件"

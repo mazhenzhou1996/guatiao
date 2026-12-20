@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Favorite
@@ -54,6 +56,7 @@ fun communityIcon(key: String): ImageVector = when (key) {
     "bolt" -> Icons.Rounded.Bolt
     "gossip" -> Icons.Rounded.Whatshot
     "code" -> Icons.Rounded.Code
+    "zhihu" -> Icons.Rounded.QuestionAnswer
     else -> Icons.Rounded.Tablet
 }
 
@@ -259,7 +262,7 @@ fun PostCard(
             )
             Spacer(Modifier.width(4.dp))
             MetricButton(
-                icon = if (post.favoritedByMe) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                icon = if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 count = post.favorites,
                 active = post.favoritedByMe,
                 activeColor = Orange,
@@ -274,6 +277,20 @@ fun PostCard(
                 activeColor = InkSoft,
                 contentDescription = "查看评论",
                 onClick = { vm.openDetail(state.targetOf(post)) }
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Rounded.Headset,
+                contentDescription = "观看",
+                tint = InkFaint,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = formatCount(post.likes * 150 + 520),
+                color = InkFaint,
+                fontSize = 11.sp,
+                maxLines = 1
             )
         }
     }

@@ -515,9 +515,21 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     val mediaPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillWidth ->
         // 图片四周不再铺灰色，直接是白色背景，只显示图片本身
         BoxWithConstraints(modifier = paneModifier.background(CardWhite)) {
-                val galleries = if (post.media.isEmpty())
-                    listOf(PostMedia(palette = 0, label = post.title))
-                else post.media
+                val galleries = when {
+                    post.media.isEmpty() -> listOf(PostMedia(palette = 0, label = post.title))
+                    !post.isSeed && post.kind == PostKind.IMAGE_TEXT && post.video == null -> {
+                        // 文字图片帖：帖子内部同样按「一行 6 字、一页 5 行」重新排版分页
+                        val pages = coverRepaginate(post.media.map { it.label })
+                        pages.mapIndexed { index, label ->
+                            PostMedia(
+                                palette = post.media.getOrNull(index)?.palette
+                                    ?: post.media.first().palette,
+                                label = label
+                            )
+                        }
+                    }
+                    else -> post.media
+                }
                 val showDots = galleries.size > 1
                 val dotsHeight = if (showDots) 24.dp else 0.dp
                 val availWidth = if (fillWidth) maxWidth else maxWidth - 36.dp
@@ -557,6 +569,22 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                     onLongClick = { mediaSheetOpen = true }
                                 )
                         ) {
+                            val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT &&
+                            post.video == null && post.media.isNotEmpty()
+                        if (isTextCover) {
+                            CoverCard(
+                                text = item.label,
+                                style = item.palette,
+                                variant = 0,
+                                page = page,
+                                pageCount = galleries.size,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(artHeight),
+                                maxFontRatio = 0.66f,
+                                cornerRadius = if (fillWidth) 0.dp else 6.dp
+                            )
+                        } else {
                             CoverArt(
                                 palette = item.palette,
                                 label = item.label,
@@ -569,6 +597,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                 labelSize = 30.sp,
                                 centerLabel = true
                             )
+                        }
                         }
                     }
                     }
@@ -841,24 +870,20 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.width(2.dp))
-                            Canvas(modifier = Modifier.size(40.dp)) {
-                                val w = size.width
-                                val h = size.height
-                                val stroke = 2.dp.toPx()
-                                drawLine(
-                                    color = Color(0xFFE23A2E),
-                                    start = Offset(w * 0.30f, h * 0.22f),
-                                    end = Offset(w * 0.62f, h * 0.5f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = Color(0xFFE23A2E),
-                                    start = Offset(w * 0.62f, h * 0.5f),
-                                    end = Offset(w * 0.30f, h * 0.78f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Color(0xFFF04438), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = "进入社区",
+                                    color = Color(0xFFF04438),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
                                 )
                             }
                         }

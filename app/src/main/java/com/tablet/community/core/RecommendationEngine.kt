@@ -147,6 +147,7 @@ private fun matchesTab(post: Post, tab: DiscoverTab): Boolean {
         DiscoverTab.RESOURCE -> post.kind == PostKind.RESOURCE
         DiscoverTab.WOOL -> post.communityId == "c_wool" ||
             normalizedTags(post.tags).any { it.contains("羊毛") || it.contains("优惠") }
+        DiscoverTab.ZHIHU -> post.kind == PostKind.QUESTION
     }
 }
 
@@ -375,6 +376,7 @@ class FeedRecommendationEngine(private val config: RecommendationConfig = Recomm
             DiscoverTab.GOSSIP -> RecommendationWeights(0.20, 0.30, 0.35, 0.05, 0.10)
             DiscoverTab.RESOURCE -> RecommendationWeights(0.20, 0.40, 0.20, 0.10, 0.10)
             DiscoverTab.WOOL -> RecommendationWeights(0.20, 0.35, 0.30, 0.05, 0.10)
+            DiscoverTab.ZHIHU -> RecommendationWeights(0.20, 0.45, 0.25, 0.05, 0.05)
         }
         return if (!coldStart) w else RecommendationWeights(
             0.0, w.quality + w.interest * 0.25, w.freshness + w.interest * 0.50,

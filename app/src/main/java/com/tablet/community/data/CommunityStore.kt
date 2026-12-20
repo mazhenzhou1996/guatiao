@@ -3,6 +3,7 @@ package com.tablet.community.data
 import android.content.Context
 import com.google.gson.Gson
 import com.tablet.community.core.AppState
+import com.tablet.community.core.ME_ID
 import com.tablet.community.core.SCHEMA_VERSION
 import com.tablet.community.core.SeedData
 import java.time.LocalDate
@@ -28,8 +29,10 @@ class CommunityStore(context: Context) {
         val migrated = migrateCommunities(parsed)
         // 迁移：早期种子数据里已经用到 p_2001 之类的 id，若自增游标落后就会生成重复 id，
         // 直接顶到安全区间，保证之后新建的帖子 / 评论 / 订单 id 都不会撞车。
-        if (migrated.nextSeq < MIN_SEQ) return migrated.copy(nextSeq = MIN_SEQ)
-        return migrated
+        // 清理用户自己发布的帖子，保留种子内容
+        val cleaned = migrated.copy(posts = migrated.posts.filter { it.authorId != ME_ID })
+        if (cleaned.nextSeq < MIN_SEQ) return cleaned.copy(nextSeq = MIN_SEQ)
+        return cleaned
     }
 
     /** 只保留吃瓜、资源、羊毛三个社区；旧社区帖子的归属统一落到资源社区。 */
@@ -77,7 +80,7 @@ class CommunityStore(context: Context) {
         const val MIN_SEQ = 4000L
 
         const val RESOURCE_ID = "c_resource"
-        val KEPT_COMMUNITY_IDS = setOf("c_all", "c_gossip", RESOURCE_ID, "c_wool")
+        val KEPT_COMMUNITY_IDS = setOf("c_all", "c_gossip", RESOURCE_ID, "c_wool", "c_zhihu")
 
         /** 仅供日志与后续迁移参考。 */
         fun today(): LocalDate = LocalDate.now()

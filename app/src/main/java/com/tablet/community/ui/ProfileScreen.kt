@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,17 +17,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
@@ -57,6 +62,7 @@ import com.tablet.community.core.AppDestination
 import com.tablet.community.core.Comment
 import com.tablet.community.core.ME_ID
 import com.tablet.community.core.Post
+import com.tablet.community.core.PostKind
 
 private val XhsRed = Color(0xFFFF2442)
 private val ProfileCoverTop = Color(0xFF8A7C70)
@@ -67,7 +73,8 @@ private enum class ProfileTab(val label: String, val locked: Boolean = false) {
     NOTES("帖子"),
     COMMENTS("评论", locked = true),
     FAVORITES("收藏"),
-    LIKED("赞过", locked = true)
+    LIKED("点赞", locked = true),
+    HISTORY("浏览记录", locked = true)
 }
 
 @Composable
@@ -157,26 +164,14 @@ fun ProfileScreen(vm: CommunityViewModel) {
             }
             Spacer(Modifier.height(14.dp))
 
-            // 两张功能卡：浏览记录 / 个人售卖
-            Row(
+            // 功能卡：个人售卖（浏览记录已移到「点赞」标签后面）
+            ProfileFeatureCard(
+                title = "个人售卖",
+                subtitle = "出闲置搞副业",
+                icon = Icons.Rounded.Storefront,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ProfileFeatureCard(
-                    title = "浏览记录",
-                    subtitle = "看过的帖子",
-                    icon = Icons.Rounded.History,
-                    modifier = Modifier.weight(1f),
-                    onClick = { tab = ProfileTab.FAVORITES }
-                )
-                ProfileFeatureCard(
-                    title = "个人售卖",
-                    subtitle = "出闲置搞副业",
-                    icon = Icons.Rounded.Storefront,
-                    modifier = Modifier.weight(1f),
-                    onClick = { vm.navigateTo(AppDestination.MARKET) }
-                )
-            }
+                onClick = { vm.navigateTo(AppDestination.MARKET) }
+            )
         }
 
         // 白色内容区（顶部圆角盖在头部上）
@@ -201,7 +196,7 @@ fun ProfileScreen(vm: CommunityViewModel) {
                     Column(
                         modifier = Modifier
                             .clickable { tab = item }
-                            .padding(end = 26.dp)
+                            .padding(end = 22.dp)
                             .height(46.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -297,6 +292,14 @@ fun ProfileScreen(vm: CommunityViewModel) {
                     } else {
                         ProfilePostGrid(vm = vm, posts = liked)
                     }
+                }
+                ProfileTab.HISTORY -> {
+                    ProfileEmptyState(
+                        title = "还没有浏览记录",
+                        subtitle = "看过的帖子会出现在这里",
+                        buttonText = "去逛逛",
+                        onClick = { vm.navigateTo(AppDestination.HOME) }
+                    )
                 }
             }
         }
@@ -408,17 +411,114 @@ private fun ProfileEmptyState(
 
 @Composable
 private fun ProfilePostGrid(vm: CommunityViewModel, posts: List<Post>) {
-    // 个人主页的帖子 / 收藏 / 赞过：与首页完全一致的瀑布流卡片（竖版 3:4 封面、相同列数与间距）
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(if (isPortraitScreen()) 2 else 4),
+    // 个人主页的帖子 / 收藏 / 赞过：左图右文的横向卡片（右侧上标题，下方观看/点赞/回复/收藏）
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(posts, key = { it.id }) { post ->
-            HomePostCard(vm = vm, post = post)
+        lazyItems(posts, key = { it.id }) { post ->
+            ProfilePostRow(vm = vm, post = post)
         }
+    }
+}
+
+@Composable
+private fun ProfilePostRow(vm: CommunityViewModel, post: Post) {
+    val state = vm.state
+    val firstMedia = post.media.firstOrNull()
+    val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT && firstMedia != null
+    val coverModifier = Modifier
+        .width(96.dp)
+        .aspectRatio(3f / 4f)
+        .clip(RoundedCornerShape(10.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CardWhite)
+            .border(1.dp, Color(0xFFEDEAE4), RoundedCornerShape(12.dp))
+            .clickable { vm.openDetail(state.targetOf(post)) }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isTextCover) {
+            val pages = coverRepaginate(post.media.map { it.label })
+            CoverCard(
+                text = pages.firstOrNull() ?: firstMedia!!.label,
+                style = firstMedia!!.palette,
+                variant = 0,
+                page = 0,
+                pageCount = pages.size,
+                modifier = coverModifier,
+                maxFontRatio = 0.66f
+            )
+        } else {
+            HomeCover(
+                title = post.title,
+                palette = firstMedia?.palette
+                    ?: ((post.authorId.hashCode() and 0x7FFFFFFF) % 8),
+                modifier = coverModifier
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f).height(128.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = post.title,
+                color = Ink,
+                fontSize = 15.5.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfileStat(Icons.Rounded.Headset, formatCount(post.likes * 150 + 520))
+                Spacer(Modifier.width(12.dp))
+                ProfileStat(
+                    if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    formatCount(post.likes),
+                    tint = if (post.likedByMe) Color(0xFFF04444) else null,
+                    textColor = if (post.likedByMe) Color(0xFFF04444) else null
+                )
+                Spacer(Modifier.width(12.dp))
+                ProfileStat(Icons.Rounded.ChatBubbleOutline, formatCount(post.comments.size))
+                Spacer(Modifier.width(12.dp))
+                ProfileStat(
+                    if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    formatCount(post.favorites),
+                    tint = if (post.favoritedByMe) Color(0xFFE2691E) else null,
+                    textColor = if (post.favoritedByMe) Color(0xFFE2691E) else null
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStat(
+    icon: ImageVector,
+    value: String,
+    tint: Color? = null,
+    textColor: Color? = null
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint ?: Color(0xFF9A9690),
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = value,
+            color = textColor ?: Color(0xFF7F7B75),
+            fontSize = 12.sp,
+            maxLines = 1
+        )
     }
 }
 

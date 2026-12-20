@@ -53,6 +53,16 @@ object SeedData {
             palette = 1,
             iconKey = "bolt",
             tags = listOf("优惠", "补贴", "低价")
+        ),
+        Community(
+            id = "c_zhihu",
+            name = "知乎",
+            slogan = "问答与长文分享",
+            description = "知乎社区：只读浏览问答与长文，普通用户仅可关注，发帖需站长邀请。",
+            memberCount = 2680,
+            palette = 4,
+            iconKey = "zhihu",
+            tags = listOf("问答", "长文")
         )
     )
 
@@ -468,8 +478,8 @@ object SeedData {
                 id = "p_2001",
                 kind = PostKind.BOUNTY,
                 communityId = "c_gossip",
-                authorId = ME_ID,
-                authorName = "橙子机友",
+                authorId = "u_gua",
+                authorName = "瓜田观察员",
                 title = "求核实：某品牌平板新品发布会时间网传版本",
                 content = "网上流传两个发布日期版本，我想确认官方渠道是否有明确信息。悬赏已冻结 30 瓜子，欢迎贴出可核实的公开来源，采纳后自动结算。",
                 tags = listOf("悬赏核实", "平板新品"),
@@ -621,7 +631,7 @@ object SeedData {
                 refId = "r_3005"
             ),
         )
-        posts += baselineWoolPosts(now)
+        // 每个社区生成 10 条带回复的帖子（统一由下方批量生成，避免羊毛社区额外叠加旧样本）
 
         // 为每个社区补充一批内测样本帖，保证社区内列表有足够内容浏览与滚动。
         run {
@@ -656,7 +666,11 @@ object SeedData {
                 "这个思路不错，我也试试看。",
                 "细节能再展开说说吗？尤其是参数部分。",
                 "跟着做了一遍，确实省时间。",
-                "收藏了，周末照着配一下。"
+                "收藏了，周末照着配一下。",
+                "同感，之前一直没找到合适的办法。",
+                "讲得很清楚，新手也能看懂。",
+                "补充一点：我这边调整后效果更明显。",
+                "已经转给朋友了，正好用得上。"
             )
             val questions = listOf(
                 "询问：分屏记笔记时，手写延迟怎么降到最低？" to "一边看讲义一边手写，分屏之后总感觉笔迹比全屏慢半拍，有没有实际测过的参数可以抄作业？",
@@ -671,7 +685,7 @@ object SeedData {
                 "询问：平板支架选可调节角度还是固定角度？" to "主要用来写字和看视频，可调节的会不会用久了松动？"
             )
             communities.forEachIndexed { ci, community ->
-                topics.forEachIndexed { k, topic ->
+                topics.take(10).forEachIndexed { k, topic ->
                     var (postTitle, postContent, postTags) = topic
                     val author = authors[(ci + k) % authors.size]
                     val kind = when {
@@ -684,11 +698,7 @@ object SeedData {
                         postTitle = q.first
                         postContent = q.second
                     }
-                    val replyCount = when (k % 3) {
-                        0 -> 3
-                        1 -> 1
-                        else -> 0
-                    }
+                    val replyCount = 2 + (k % 3)
                     val comments = (0 until replyCount).map { c ->
                         val ca = commentAuthors[(ci + k + c) % commentAuthors.size]
                         Comment(
@@ -732,8 +742,8 @@ object SeedData {
             Bounty(
                 id = "b_2001",
                 postId = "p_2001",
-                publisherId = ME_ID,
-                publisherName = "橙子机友",
+                publisherId = "u_gua",
+                publisherName = "瓜田观察员",
                 communityId = "c_gossip",
                 title = "求核实：某品牌平板新品发布会时间网传版本",
                 description = "网上流传两个发布日期版本，我想确认官方渠道是否有明确信息。悬赏已冻结 30 瓜子，欢迎贴出可核实的公开来源，采纳后自动结算。",
@@ -1144,7 +1154,7 @@ object SeedData {
             ledger = ledger,
             messages = messages,
             followedUserIds = setOf("u_lin", "u_azhao", "u_momo"),
-            joinedCommunityIds = setOf("c_gossip", "c_resource"),
+            joinedCommunityIds = setOf("c_all", "c_gossip", "c_resource", "c_wool", "c_zhihu"),
             // 自增游标：必须高于种子数据里出现过的全部 id 序号（p_3001 等），否则新内容会撞 id。
             nextSeq = 4000L,
             isTestData = true

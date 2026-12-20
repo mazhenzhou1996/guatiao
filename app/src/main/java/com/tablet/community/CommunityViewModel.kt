@@ -143,6 +143,9 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     var openedCommunityId: String? by mutableStateOf(null)
         private set
 
+    /** 知乎问题详情页对应的帖子 id，知乎信息流与知乎社区共用。 */
+    var zhihuDetailPostId: String? by mutableStateOf(null)
+
     fun openCommunity(communityId: String) {
         selectedDetail = null
         openedCommunityId = communityId

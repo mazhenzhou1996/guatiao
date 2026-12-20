@@ -51,6 +51,10 @@ fun CommunityApp(vm: CommunityViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     // 点击底栏红色「+」后弹出的发布入口菜单（仿小红书：从相册选择 / 相机 / 写文字 / 取消）
     var plusSheet by remember { mutableStateOf(false) }
+    // 顶部搜索按钮点击后进入的独立搜索页
+    var searchVisible by remember { mutableStateOf(false) }
+    // 知乎问题详情页（仿知乎问题 + 回答详情）：状态放在 vm 中，知乎信息流与知乎社区共用
+    val zhihuDetailPostId = vm.zhihuDetailPostId
 
     LaunchedEffect(vm.toastNonce) {
         val message = vm.toastMessage ?: return@LaunchedEffect
@@ -71,11 +75,16 @@ fun CommunityApp(vm: CommunityViewModel) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (vm.destination) {
-                    AppDestination.HOME -> HomeScreen(vm)
+                    AppDestination.HOME -> HomeScreen(
+                        vm,
+                        onOpenSearch = { searchVisible = true },
+                        onOpenZhihuPost = { vm.zhihuDetailPostId = it }
+                    )
                     // 发帖页：社区内右下角「+」进入，可发布图文 / 提问 / 悬赏 / 资源。
                     AppDestination.PUBLISH -> PublishScreen(vm)
-                    // 大集 / 消息 的页面内容已清空，仅保留底栏入口，后续再逐步开发。
-                    AppDestination.MARKET,
+                    // 大集：仿小红书市集（搜索 + 分类 + 服务入口 + 双列瀑布流）
+                    AppDestination.MARKET -> MarketHomeScreen(vm)
+                    // 消息：页面内容后续再逐步开发。
                     AppDestination.MESSAGES -> EmptySection()
                     // “我”页：仿小红书个人主页布局（资料头部 + 笔记/评论/收藏/赞过）。
                     AppDestination.PROFILE -> ProfileScreen(vm)
@@ -124,7 +133,33 @@ fun CommunityApp(vm: CommunityViewModel) {
             }
         }
 
+        // 独立搜索页：覆盖内容区与底栏，返回时清空搜索词
+        if (searchVisible) {
+            BackHandler {
+                vm.clearSearch()
+                searchVisible = false
+            }
+            SearchPage(
+                vm = vm,
+                marketOnly = false,
+                onClose = {
+                    vm.clearSearch()
+                    searchVisible = false
+                }
+            )
+        }
+
         DetailOverlay(vm)
+
+        // 知乎问题详情：盖住内容区与底栏，返回后回到知乎信息流
+        zhihuDetailPostId?.let { postId ->
+            BackHandler { vm.zhihuDetailPostId = null }
+            ZhihuDetailPage(
+                vm = vm,
+                postId = postId,
+                onClose = { vm.zhihuDetailPostId = null }
+            )
+        }
 
         // 社区页：从详情页的社区卡片进入，铺满整屏
         if (vm.openedCommunityId != null) {

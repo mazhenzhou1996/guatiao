@@ -70,8 +70,12 @@ import com.tablet.community.core.SearchIndex
 import com.tablet.community.core.UserProfile
 
 @Composable
-fun HomeScreen(vm: CommunityViewModel) {
-    HomeFeedScreen(vm)
+fun HomeScreen(
+    vm: CommunityViewModel,
+    onOpenSearch: () -> Unit = {},
+    onOpenZhihuPost: (String) -> Unit = {}
+) {
+    HomeFeedScreen(vm, onOpenSearch, onOpenZhihuPost)
 }
 
 @Composable
@@ -124,6 +128,7 @@ private fun DiscoverPane(vm: CommunityViewModel, modifier: Modifier = Modifier) 
                 DiscoverTab.GOSSIP -> GossipFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.RESOURCE -> ResourceDiscoveryFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.WOOL -> WoolFeed(vm, Modifier.fillMaxSize())
+                DiscoverTab.ZHIHU -> ZhihuFeed(vm, Modifier.fillMaxSize())
             }
         }
     }
@@ -131,6 +136,34 @@ private fun DiscoverPane(vm: CommunityViewModel, modifier: Modifier = Modifier) 
 
 private val GridPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp)
 private val GridArrangement = Arrangement.spacedBy(12.dp)
+
+@Composable
+private fun ZhihuFeed(vm: CommunityViewModel, modifier: Modifier = Modifier) {
+    val posts = vm.state.posts
+        .filter { it.kind == PostKind.QUESTION }
+        .sortedWith(compareByDescending<Post> { it.hotScore }.thenByDescending { it.createdAt })
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Adaptive(minSize = 270.dp),
+        modifier = modifier,
+        contentPadding = GridPadding,
+        horizontalArrangement = GridArrangement,
+        verticalItemSpacing = 12.dp
+    ) {
+        if (posts.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "zhihu_empty") {
+                EmptyState(
+                    icon = Icons.Rounded.Explore,
+                    title = "还没有问答",
+                    body = "发布第一个提问帖，和大家一起讨论。"
+                )
+            }
+        } else {
+            items(posts, key = { it.id }) { post ->
+                PostCard(vm = vm, post = post)
+            }
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // 发现 · 推荐
@@ -575,7 +608,7 @@ private fun CommunityManagerDialog(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "${community.slogan} · ${community.memberCount} 成员（测试计数）· $postCount 条内容",
+                                        text = "${community.slogan} · ${communityStatsText(vm.state, community)}",
                                         color = InkFaint,
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp,

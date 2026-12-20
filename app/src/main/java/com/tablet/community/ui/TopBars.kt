@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -59,13 +61,14 @@ fun SearchField(
     borderColor: Color = Line,
     height: Dp = 38.dp,
     cornerRadius: Dp = 13.dp,
-    placeholderSize: TextUnit = 12.sp
+    placeholderSize: TextUnit = 12.sp,
+    focusRequester: FocusRequester? = null
 ) {
     val fm = focusManager ?: LocalFocusManager.current
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier,
         singleLine = true,
         textStyle = TextStyle(fontSize = 13.sp, color = Ink, fontWeight = FontWeight.Medium),
         cursorBrush = SolidColor(Orange),
@@ -127,7 +130,11 @@ fun SearchField(
 }
 
 @Composable
-fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
+fun HomeTopBar(
+    vm: CommunityViewModel,
+    showSubtabs: Boolean = true,
+    onSearchClick: () -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth().background(CardWhite)) {
         // 顶栏：关注 / 发现 / 视频 整组水平居中，搜索框保持右侧；高度压窄。
         BoxWithConstraints(
@@ -167,20 +174,22 @@ fun HomeTopBar(vm: CommunityViewModel, showSubtabs: Boolean = true) {
                     }
                 }
             }
-            SearchField(
-                value = vm.searchQuery,
-                onValueChange = vm::updateSearchQuery,
-                placeholder = "搜索",
+            // 搜索按钮：纯放大镜图标，点击后进入独立搜索页
+            Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .width(searchWidth),
-                onClear = vm::clearSearch,
-                containerColor = Color(0xFFF3F3F3),
-                borderColor = Color.Transparent,
-                height = 38.dp,
-                cornerRadius = 19.dp,
-                placeholderSize = 13.sp
-            )
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .noRippleClickable { onSearchClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "搜索",
+                    tint = Ink,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         // 细线隔开顶栏与二级标签（社区频道不需要这条灰线）。
