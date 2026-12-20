@@ -229,6 +229,32 @@ function seedInitialState(proposed, account, now) {
     community.isTestData = true;
   }
 
+  // 兼容旧版客户端种子数据：部分种子评论引用了未出现在用户列表里的作者。
+  // 首次播种时自动补齐为测试用户，避免登录初始化被旧种子数据卡住。
+  for (const post of shared.posts) {
+    for (const comment of asArray(post.comments ?? [], "comments", 50)) {
+      if (!isRecord(comment)) continue;
+      const authorId = comment.authorId;
+      if (typeof authorId !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(authorId)) continue;
+      if (authorId === account.id || users.has(authorId)) continue;
+      const authorName = typeof comment.authorName === "string" && comment.authorName.trim()
+        ? comment.authorName.trim().slice(0, 40) : "内测社区用户";
+      const placeholder = {
+        id: authorId,
+        name: authorName,
+        handle: `@seed_${authorId.replace(/[^A-Za-z0-9_]/g, "_")}`.slice(0, 50),
+        bio: "内测社区用户",
+        badge: "内测机友",
+        followers: 0,
+        following: 0,
+        palette: shared.users.length % 8,
+        isTestData: true,
+      };
+      shared.users.push(placeholder);
+      users.set(authorId, placeholder);
+    }
+  }
+
   let hasAccountProfile = false;
   for (const user of shared.users) {
     text(user.name, "user.name", 1, 40);

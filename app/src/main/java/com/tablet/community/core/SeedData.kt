@@ -186,6 +186,16 @@ object SeedData {
                 followers = 420,
                 following = 73,
                 palette = 6
+            ),
+            UserProfile(
+                id = "u_xiaoyu",
+                name = "小宇不吃香菜",
+                handle = "@xiaoyu",
+                bio = "内测机友 · 正在摸索平板学习工作流。",
+                badge = "内测机友",
+                followers = 128,
+                following = 36,
+                palette = 3
             )
         )
 
@@ -237,7 +247,7 @@ object SeedData {
                     ),
                     Comment(
                         id = "r_1001_1a_2",
-                        authorId = "u_xiayu",
+                        authorId = "u_xia",
                         authorName = "夏木同学",
                         content = "我试过 1.2 比 1，横屏看文档也不挤。",
                         createdAt = now - 52 * MINUTE,
