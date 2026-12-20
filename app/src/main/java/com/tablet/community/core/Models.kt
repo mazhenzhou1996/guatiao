@@ -43,7 +43,8 @@ enum class AppDestination(val label: String) {
     MARKET("大集"),
     PUBLISH("发布"),
     MESSAGES("消息"),
-    PROFILE("我的")
+    PROFILE("我的"),
+    SETTINGS("设置")
 }
 
 enum class TargetType {

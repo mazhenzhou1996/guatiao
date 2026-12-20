@@ -44,6 +44,13 @@ const INVITE_MAX_USES = Number(process.env.INVITE_MAX_USES || 100);
 const LEGACY_PUBLIC_INVITE_CODE = "GUATIAO-VIP";
 const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
+// 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
+const LATEST_APP_VERSION = {
+  versionName: process.env.LATEST_APP_VERSION || "2.1.5",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 26),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.1.5.apk",
+  notes: process.env.LATEST_APP_NOTES || "新增设置页与版本更新检查；个人主页移除个人售卖入口。",
+};
 
 if (!DATABASE_URL) {
   console.error("DATABASE_URL is required");
@@ -562,6 +569,9 @@ export default async function handler(req, res) {
 
     if (req.method === "GET" && path === "/api/health") {
       return json(req, res, 200, { ok: true, time: Date.now() });
+    }
+    if (req.method === "GET" && path === "/api/version") {
+      return json(req, res, 200, LATEST_APP_VERSION);
     }
     await ensureInit();
     if (req.method === "POST" && path === "/api/auth/register") return await handleRegister(req, res);

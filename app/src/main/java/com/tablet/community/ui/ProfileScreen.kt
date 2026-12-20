@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -164,6 +164,39 @@ fun ProfileScreen(vm: CommunityViewModel) {
                         )
                     }
                 }
+                Spacer(Modifier.width(8.dp))
+                // 设置入口：有新版本时「设置」文字后面显示红点
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .clickable { vm.navigateTo(AppDestination.SETTINGS) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "设置",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (vm.updateAvailable) {
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(XhsRed)
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
@@ -176,16 +209,6 @@ fun ProfileScreen(vm: CommunityViewModel) {
                 Spacer(Modifier.width(18.dp))
                 ProfileStatInline("$receivedLikes", "获赞与收藏")
             }
-            Spacer(Modifier.height(14.dp))
-
-            // 功能卡：个人售卖（浏览记录已移到「点赞」标签后面）
-            ProfileFeatureCard(
-                title = "个人售卖",
-                subtitle = "出闲置搞副业",
-                icon = Icons.Rounded.Storefront,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { vm.navigateTo(AppDestination.MARKET) }
-            )
         }
 
         // 白色内容区（顶部圆角盖在头部上）

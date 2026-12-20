@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.4（联网版，约 17MB）**：[guatiao-v2.1.4.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.4/guatiao-v2.1.4.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.4.apk)
+- **最新版本 v2.1.5（联网版，约 17MB）**：[guatiao-v2.1.5.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.5/guatiao-v2.1.5.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.5.apk)
+- 历史版本 v2.1.4：[guatiao-v2.1.4.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.4/guatiao-v2.1.4.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.4.apk)
 - 历史版本 v2.1.3：[guatiao-v2.1.3.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.3/guatiao-v2.1.3.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.3.apk)
 - 历史版本 v2.1.2：[guatiao-v2.1.2.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.2/guatiao-v2.1.2.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.2.apk)
 - 历史版本 v2.1.1：[guatiao-v2.1.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.1/guatiao-v2.1.1.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.1.apk) ｜ [蓝奏云下载（密码：2qau）](https://wwatu.lanzouv.com/iFWkJ4kbo3ib)
@@ -16,6 +17,13 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.5（2026-12-20）
+
+- 个人主页删除「个人售卖」入口
+- 个人主页新增「设置」按钮，点击进入设置页
+- 设置页新增「更新版本」功能，可检查并下载安装最新版本
+- 检测到新版本时，「设置」文字后与「更新版本」文字后均显示红点
 
 ### v2.1.4（2026-12-20）
 

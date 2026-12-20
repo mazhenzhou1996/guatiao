@@ -37,6 +37,13 @@ data class StateSnapshot(
     val version: Long
 )
 
+data class AppUpdateInfo(
+    val versionName: String,
+    val versionCode: Int,
+    val apkUrl: String,
+    val notes: String
+)
+
 /** 其他设备已先更新：携带服务端最新状态，调用方应刷新并提示用户重试。 */
 class StateConflictException(val snapshot: StateSnapshot) :
     Exception("社区数据已被其他设备更新")
@@ -153,6 +160,18 @@ object OnlineApi {
     fun login(username: String, password: String): Session {
         val body = gson.toJson(mapOf("username" to username.trim(), "password" to password))
         return parseSession(request("POST", "/api/auth/login", null, body))
+    }
+
+    @Throws(ApiException::class)
+    fun fetchLatestVersion(): AppUpdateInfo {
+        val text = request("GET", "/api/version", null, null)
+        val obj = JsonParser.parseString(text).asJsonObject
+        return AppUpdateInfo(
+            versionName = obj.get("versionName")?.asString ?: "",
+            versionCode = obj.get("versionCode")?.asInt ?: 0,
+            apkUrl = obj.get("apkUrl")?.asString ?: "",
+            notes = obj.get("notes")?.asString ?: ""
+        )
     }
 
     @Throws(ApiException::class)

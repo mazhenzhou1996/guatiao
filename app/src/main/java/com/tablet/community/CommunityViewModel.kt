@@ -24,6 +24,7 @@ import com.tablet.community.core.SeedData
 import com.tablet.community.core.TargetType
 import com.tablet.community.core.UserProfile
 import com.tablet.community.data.ApiException
+import com.tablet.community.data.AppUpdateInfo
 import com.tablet.community.data.CommunityStore
 import com.tablet.community.data.OnlineApi
 import com.tablet.community.data.PushHelper
@@ -62,6 +63,19 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     var authError: String? by mutableStateOf(null)
         private set
 
+    /** 最新版本信息与更新提示红点状态。 */
+    var latestAppVersion: AppUpdateInfo? by mutableStateOf(null)
+        private set
+
+    var updateAvailable: Boolean by mutableStateOf(false)
+        private set
+
+    var checkingUpdate: Boolean by mutableStateOf(false)
+        private set
+
+    var updateDialogVisible: Boolean by mutableStateOf(false)
+        private set
+
     init {
         savedSession?.let { ME_ID = it.userId }
     }
@@ -90,6 +104,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
             startPolling(savedSession)
             observeNetwork()
         }
+        checkForUpdate(silent = true)
     }
 
     /** 确保当前登录账号的资料存在且名称与服务端一致，避免新账号发帖时作者名不匹配而同步失败。 */
@@ -481,6 +496,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         primePush(session)
         startPolling(session)
         observeNetwork()
+        checkForUpdate(silent = true)
     }
 
     fun logout() {
@@ -506,6 +522,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         openedCommunityId = null
         channelCommunityId = null
         searchQuery = ""
+        latestAppVersion = null
+        updateAvailable = false
+        checkingUpdate = false
+        updateDialogVisible = false
     }
 
     fun clearAuthError() {
@@ -605,6 +625,60 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         }
         destination = target
         searchQuery = ""
+        if (target == AppDestination.PROFILE || target == AppDestination.SETTINGS) {
+            checkForUpdate(silent = true)
+        }
+    }
+
+    private fun versionParts(name: String): List<Int> =
+        name.trim().removePrefix("v").substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
+
+    private fun isNewerVersion(info: AppUpdateInfo): Boolean {
+        val remote = versionParts(info.versionName)
+        val local = versionParts(BuildConfig.VERSION_NAME)
+        val size = maxOf(remote.size, local.size)
+        for (i in 0 until size) {
+            val r = remote.getOrElse(i) { 0 }
+            val l = local.getOrElse(i) { 0 }
+            if (r != l) return r > l
+        }
+        return info.versionCode > BuildConfig.VERSION_CODE
+    }
+
+    /** 检查服务端最新版本；发现新版本时点亮「设置」与「更新版本」红点。 */
+    fun checkForUpdate(silent: Boolean = true) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        OnlineApi.background({
+            val info = runCatching { OnlineApi.fetchLatestVersion() }.getOrNull()
+            OnlineApi.postMain {
+                checkingUpdate = false
+                if (info != null && info.versionName.isNotBlank()) {
+                    latestAppVersion = info
+                    val available = isNewerVersion(info)
+                    updateAvailable = available
+                    if (available) {
+                        if (!silent) updateDialogVisible = true
+                    } else if (!silent) {
+                        notify("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
+                    }
+                } else if (!silent) {
+                    notify("检查更新失败，请检查网络后重试")
+                }
+            }
+        })
+    }
+
+    fun openUpdateDialog() {
+        if (updateAvailable && latestAppVersion != null) {
+            updateDialogVisible = true
+        } else {
+            checkForUpdate(silent = false)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        updateDialogVisible = false
     }
 
     fun openDetail(target: DetailTarget) {

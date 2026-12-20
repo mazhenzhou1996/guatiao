@@ -92,11 +92,13 @@ fun CommunityApp(vm: CommunityViewModel) {
                     AppDestination.MESSAGES -> EmptySection()
                     // “我”页：仿小红书个人主页布局（资料头部 + 笔记/评论/收藏/赞过）。
                     AppDestination.PROFILE -> ProfileScreen(vm)
+                    // 设置页：更新版本等功能。
+                    AppDestination.SETTINGS -> SettingsScreen(vm)
                 }
             }
             // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留大集 / 消息 / 我。
-            // 发布页（写文字流程）为全屏沉浸页，不显示底栏。
-            if (vm.destination != AppDestination.PUBLISH) {
+            // 发布页（写文字流程）与设置页为全屏页面，不显示底栏。
+            if (vm.destination != AppDestination.PUBLISH && vm.destination != AppDestination.SETTINGS) {
                 HomeBottomBar(
                     vm = vm,
                     communityMode = vm.destination == AppDestination.HOME &&
@@ -124,6 +126,11 @@ fun CommunityApp(vm: CommunityViewModel) {
         // 发布入口弹层打开时，返回键先关闭弹层
         if (plusSheet) {
             BackHandler { plusSheet = false }
+        }
+
+        // 设置页返回「我的」页
+        if (vm.destination == AppDestination.SETTINGS) {
+            BackHandler { vm.navigateTo(AppDestination.PROFILE) }
         }
 
         // 社区频道的返回层级：社区内部 → 社区主页 → 发现页。
