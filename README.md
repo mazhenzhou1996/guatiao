@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.0（联网版，约 17MB）**：[guatiao-v2.1.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.0/guatiao-v2.1.0.apk)
+- **最新版本 v2.1.1（联网版，约 17MB）**：[guatiao-v2.1.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.1/guatiao-v2.1.1.apk)
+- 历史版本 v2.1.0：[guatiao-v2.1.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.0/guatiao-v2.1.0.apk)
 - 历史版本 v2.0.0：[guatiao-v2.0.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.0.0/guatiao-v2.0.0.apk)
 - 历史版本 v1.0.1（离线演示版）：[guatiao-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
 - 历史版本 v1.0.0（首个版本）：[tablet-home-debug.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.0/tablet-home-debug.apk)
@@ -12,6 +13,12 @@
 - 在线网页版（横屏，静态演示数据，不与 App 同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.1（2026-12-20）
+
+- 修复旧版种子数据中评论作者缺失导致首次登录同步报错的问题
+- 客户端种子数据补齐缺失作者引用（夏木同学、小宇不吃香菜）
+- 服务端自动兼容旧客户端种子数据，确保注册登录后能正常进入社区首页
 
 ### v2.1.0（2026-12-20）
 
