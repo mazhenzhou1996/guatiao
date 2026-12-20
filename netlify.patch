@@ -1,0 +1,126 @@
+From 29e869fed6ef6200667fb356c644f784ebbadf8b Mon Sep 17 00:00:00 2001
+From: Smith <mazhenzhou1996@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 15:15:39 +0800
+Subject: [PATCH] =?UTF-8?q?=E6=94=B9=E7=94=A8=20Netlify=20=E5=85=8D?=
+ =?UTF-8?q?=E8=B4=B9=E9=83=A8=E7=BD=B2=E5=90=8E=E7=AB=AF=EF=BC=88Vercel=20?=
+ =?UTF-8?q?=E6=B3=A8=E5=86=8C=E8=A2=AB=E9=AA=8C=E8=AF=81=E6=8B=A6=E6=88=AA?=
+ =?UTF-8?q?=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app/build.gradle.kts             |  2 +-
+ server/index.js                  |  6 +++--
+ server/netlify.toml              |  8 +++++++
+ server/netlify/functions/api.mjs | 40 ++++++++++++++++++++++++++++++++
+ 4 files changed, 53 insertions(+), 3 deletions(-)
+ create mode 100644 server/netlify.toml
+ create mode 100644 server/netlify/functions/api.mjs
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 89ff341..12d22d0 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -34,7 +34,7 @@ android {
+         versionCode = 21
+         versionName = appVersionName
+         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
+-        buildConfigField("String", "API_BASE", "\"https://guatiao-api.vercel.app\"")
++        buildConfigField("String", "API_BASE", "\"https://guatiao-api.netlify.app\"")
+         vectorDrawables { useSupportLibrary = true }
+     }
+ 
+diff --git a/server/index.js b/server/index.js
+index d133d3c..cd5a256 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -547,7 +547,6 @@ function ensureInit() {
+ 
+ export default async function handler(req, res) {
+   try {
+-    await ensureInit();
+     const url = new URL(req.url, "http://localhost");
+     const path = url.pathname;
+ 
+@@ -564,6 +563,7 @@ export default async function handler(req, res) {
+     if (req.method === "GET" && path === "/api/health") {
+       return json(req, res, 200, { ok: true, time: Date.now() });
+     }
++    await ensureInit();
+     if (req.method === "POST" && path === "/api/auth/register") return await handleRegister(req, res);
+     if (req.method === "POST" && path === "/api/auth/login") return await handleLogin(req, res);
+ 
+@@ -669,7 +669,9 @@ export default async function handler(req, res) {
+   }
+ }
+ 
+-if (!process.env.VERCEL) {
++const isMainModule =
++  process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
++if (isMainModule) {
+   const server = http.createServer(handler);
+   ensureInit()
+     .then(() => server.listen(PORT, "0.0.0.0", () => console.log(`guatiao server listening on ${PORT}`)))
+diff --git a/server/netlify.toml b/server/netlify.toml
+new file mode 100644
+index 0000000..aa5490a
+--- /dev/null
++++ b/server/netlify.toml
+@@ -0,0 +1,8 @@
++[functions]
++  directory = "netlify/functions"
++  node_bundler = "esbuild"
++
++[[redirects]]
++  from = "/api/*"
++  to = "/.netlify/functions/api/:splat"
++  status = 200
+diff --git a/server/netlify/functions/api.mjs b/server/netlify/functions/api.mjs
+new file mode 100644
+index 0000000..0002640
+--- /dev/null
++++ b/server/netlify/functions/api.mjs
+@@ -0,0 +1,40 @@
++import appHandler from "../../index.js";
++import { Readable } from "node:stream";
++
++export async function handler(event) {
++  const query = event.rawQuery ? `?${event.rawQuery}` : "";
++  const body = event.body
++    ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8")
++    : Buffer.alloc(0);
++  const req = Readable.from(body.length ? [body] : []);
++  req.method = event.httpMethod;
++  req.url = `${event.path}${query}`;
++  req.headers = Object.fromEntries(
++    Object.entries(event.headers || {}).map(([k, v]) => [k.toLowerCase(), v])
++  );
++  req.socket = { remoteAddress: req.headers["x-nf-client-connection-ip"] || "netlify" };
++
++  let statusCode = 200;
++  let headers = {};
++  const chunks = [];
++  const res = {
++    writeHead(status, hdrs) {
++      statusCode = status;
++      headers = { ...headers, ...(hdrs || {}) };
++      return this;
++    },
++    setHeader(name, value) {
++      headers[name] = value;
++    },
++    end(chunk) {
++      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
++    },
++  };
++
++  await appHandler(req, res);
++  return {
++    statusCode,
++    headers,
++    body: Buffer.concat(chunks).toString("utf8"),
++  };
++}
+-- 
+2.43.0
