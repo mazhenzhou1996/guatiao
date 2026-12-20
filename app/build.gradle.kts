@@ -20,7 +20,7 @@ if (hasReleaseSigning) {
 }
 
 // 版本号只在这里维护一处
-val appVersionName = "2.1.3"
+val appVersionName = "2.1.4"
 
 android {
     namespace = "com.tablet.community"
@@ -31,7 +31,7 @@ android {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
+        versionCode = 25
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
         buildConfigField("String", "API_BASE", "\"https://guatiao-api.netlify.app\"")

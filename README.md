@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.3（联网版，约 17MB）**：[guatiao-v2.1.3.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.3/guatiao-v2.1.3.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.3.apk)
+- **最新版本 v2.1.4（联网版，约 17MB）**：[guatiao-v2.1.4.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.4/guatiao-v2.1.4.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.4.apk)
+- 历史版本 v2.1.3：[guatiao-v2.1.3.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.3/guatiao-v2.1.3.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.3.apk)
 - 历史版本 v2.1.2：[guatiao-v2.1.2.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.2/guatiao-v2.1.2.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.2.apk)
 - 历史版本 v2.1.1：[guatiao-v2.1.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.1/guatiao-v2.1.1.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.1.apk) ｜ [蓝奏云下载（密码：2qau）](https://wwatu.lanzouv.com/iFWkJ4kbo3ib)
 - 历史版本 v2.1.0：[guatiao-v2.1.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.0/guatiao-v2.1.0.apk)
@@ -15,6 +16,10 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.4（2026-12-20）
+
+- 点击底部「首页」时始终回到发现页的「推荐」标签，并触发刷新
 
 ### v2.1.3（2026-12-20）
 

@@ -702,6 +702,12 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         notify("已提交对《${post?.title ?: "这条内容"}》的举报：$reason")
     }
 
+    /** 点底部「首页」：无论此前停留在哪个二级标签，都回到发现页的「推荐」标签并刷新。 */
+    fun openHomeFeed() {
+        discoverTab = DiscoverTab.RECOMMEND
+        selectHomeTab(HomeTab.DISCOVER)
+    }
+
     fun selectHomeTab(tab: HomeTab) {
         homeTab = tab
         searchQuery = ""

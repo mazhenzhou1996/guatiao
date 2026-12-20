@@ -306,7 +306,7 @@ private fun HomeBottomBar(
                 label = "首页",
                 selected = vm.destination == AppDestination.HOME && vm.homeTab != HomeTab.COMMUNITY,
                 onClick = {
-                    vm.selectHomeTab(HomeTab.DISCOVER)
+                    vm.openHomeFeed()
                     vm.navigateTo(AppDestination.HOME)
                 }
             )
