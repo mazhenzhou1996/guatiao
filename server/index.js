@@ -46,10 +46,10 @@ const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
 // 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
 const LATEST_APP_VERSION = {
-  versionName: process.env.LATEST_APP_VERSION || "2.1.5",
-  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 26),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.1.5.apk",
-  notes: process.env.LATEST_APP_NOTES || "新增设置页与版本更新检查；个人主页移除个人售卖入口。",
+  versionName: process.env.LATEST_APP_VERSION || "2.1.6",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 27),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.1.6.apk",
+  notes: process.env.LATEST_APP_NOTES || "评论区支持多级回复与整行点击回复，底部大输入框（图片、表情、红色发送/回复按钮）；回复正文黑色、网名灰色；回复默认显示1条，每次展开再多5条，展开/收起按钮与回复正文左对齐。",
 };
 
 if (!DATABASE_URL) {
