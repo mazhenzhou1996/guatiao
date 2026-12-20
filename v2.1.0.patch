@@ -1,0 +1,3254 @@
+From fd6d60d70fe3f1fa2c95f81b02ac0eebd77560b3 Mon Sep 17 00:00:00 2001
+From: Smith <mazhenzhou1996@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 14:35:45 +0800
+Subject: [PATCH] =?UTF-8?q?v2.1.0=20=E5=AE=89=E5=85=A8=E4=BF=AE=E5=A4=8D?=
+ =?UTF-8?q?=E4=B8=8E=E9=83=A8=E7=BD=B2=E5=87=86=E5=A4=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 服务端状态守卫：禁止篡改/删除他人数据，计数与钱包由服务端计算
+- 状态版本号与 409 冲突处理，安卓同步队列与轮询修复
+- 旧公开邀请码自动撤销，密钥缺失拒绝启动，登录/注册限流
+- 管理员删帖/封禁，退出登录清本地数据
+- Render 蓝图含 Postgres 数据库，GitHub Actions 构建 APK
+---
+ .github/workflows/build-apk.yml               |   28 +
+ .gitignore                                    |    6 +
+ README.md                                     |    9 +-
+ REVIEW.md                                     |    2 +
+ app/build.gradle.kts                          |   45 +-
+ .../tablet/community/CommunityViewModel.kt    |  270 ++++-
+ .../java/com/tablet/community/core/Actions.kt |    1 +
+ .../tablet/community/core/CommunityEngine.kt  |    8 +-
+ .../com/tablet/community/data/OnlineApi.kt    |   79 +-
+ .../com/tablet/community/data/PushHelper.kt   |    5 +
+ .../java/com/tablet/community/ui/HomeFeed.kt  |    2 +-
+ .../com/tablet/community/ui/HomeScreens.kt    |    2 +-
+ .../com/tablet/community/ui/LoginScreen.kt    |    8 +-
+ .../com/tablet/community/ui/ProfileScreen.kt  |   18 +-
+ .../com/tablet/community/ui/RightPanel.kt     |    6 +-
+ gradle/wrapper/gradle-wrapper.properties      |    7 +
+ ...50\346\210\267\345\215\217\350\256\256.md" |   34 +
+ ...20\347\247\201\346\224\277\347\255\226.md" |   38 +
+ render.yaml                                   |   24 +-
+ server/README.md                              |   69 +-
+ server/index.js                               |  448 +++++---
+ server/package.json                           |    5 +-
+ server/stateGuard.js                          | 1009 +++++++++++++++++
+ server/stateGuard.test.js                     |  347 ++++++
+ ...21\345\270\203\350\257\264\346\230\216.md" |   59 +
+ 25 files changed, 2251 insertions(+), 278 deletions(-)
+ create mode 100644 .github/workflows/build-apk.yml
+ create mode 100644 gradle/wrapper/gradle-wrapper.properties
+ create mode 100644 "legal/\347\224\250\346\210\267\345\215\217\350\256\256.md"
+ create mode 100644 "legal/\351\232\220\347\247\201\346\224\277\347\255\226.md"
+ create mode 100644 server/stateGuard.js
+ create mode 100644 server/stateGuard.test.js
+ create mode 100644 "\344\277\256\345\244\215\344\270\216\345\217\221\345\270\203\350\257\264\346\230\216.md"
+
+diff --git a/.github/workflows/build-apk.yml b/.github/workflows/build-apk.yml
+new file mode 100644
+index 0000000..8e123f5
+--- /dev/null
++++ b/.github/workflows/build-apk.yml
+@@ -0,0 +1,28 @@
++name: Build APK
++
++on:
++  workflow_dispatch:
++  push:
++    tags:
++      - "v*"
++
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: "17"
++      - uses: gradle/actions/setup-gradle@v4
++        with:
++          gradle-version: "8.10.2"
++      - name: Unit tests
++        run: gradle --no-daemon :app:testDebugUnitTest
++      - name: Assemble debug APK (installable beta package)
++        run: gradle --no-daemon :app:assembleDebug
++      - uses: actions/upload-artifact@v4
++        with:
++          name: guatiao-debug-apk
++          path: app/build/outputs/apk/debug/*.apk
+diff --git a/.gitignore b/.gitignore
+index 80b1a39..443f9d4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -10,3 +10,9 @@ captures/
+ .externalNativeBuild/
+ .cxx/
+ outputs/
++keystore.properties
++*.jks
++*.keystore
++.env
++server/.env
++node_modules/
+diff --git a/README.md b/README.md
+index 74fd933..1ab5a88 100644
+--- a/README.md
++++ b/README.md
+@@ -4,11 +4,10 @@
+ 
+ ## 下载安装包
+ 
+-- **安卓安装包 v1.0.1（约 17MB）**：[瓜条-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
++- **当前源码版本 v2.1.0**（联网版）：尚未发布安装包。发布前请先按 [修复与发布说明](修复与发布说明.md) 部署后端、生成 Gradle Wrapper 并用正式签名打包。
++- 历史版本 v1.0.1（离线演示版，约 17MB）：[瓜条-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)，包名为 `com.tablet.community.debug`，与正式包共存；该版本无后端、无登录。
+ - 全部版本：[GitHub Releases](https://github.com/mazhenzhou1996/guatiao/releases)
+-- 在线网页版（横屏）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
+-
+-安装说明：下载 APK 后允许「安装未知来源应用」即可安装；包名为 `com.tablet.community.debug`，可与正式包共存。
++- 在线网页版（横屏，静态演示数据，不与 App 同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
+ 
+ ## 当前功能
+ 
+@@ -55,4 +54,4 @@ $env:JAVA_HOME = '<你的 JDK 17 路径>'
+ gradle.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug
+ ```
+ 
+-安装包产物：`app/build/outputs/apk/debug/瓜条-v1.0.1.apk`。版本号在 `app/build.gradle.kts` 的 `appVersionName` 统一维护，文件名随版本号自动生成，不带 debug 字样。
++安装包产物：debug 在 `app/build/outputs/apk/debug/`，正式包在 `app/build/outputs/apk/release/瓜条-v<版本号>.apk`（需先配置 `keystore.properties` 正式签名，见修复与发布说明）。版本号在 `app/build.gradle.kts` 的 `appVersionName` 统一维护。
+diff --git a/REVIEW.md b/REVIEW.md
+index 6f4d405..f34834e 100644
+--- a/REVIEW.md
++++ b/REVIEW.md
+@@ -1,5 +1,7 @@
+ # 瓜条（guatiao）源码审核说明
+ 
++> 注意：本文档描述的是 v1.0.1 离线版（无后端、无登录），已过期。v2.1.0 联网版的现状与修复内容见 [修复与发布说明](修复与发布说明.md) 与 [server/README.md](server/README.md)。
++
+ 本包是当前 Android 工程的可审阅源码快照（不含构建产物），用于代码审核与二次开发。
+ 
+ ## 1. 项目概览
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 07f7b96..bf901e0 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -4,8 +4,20 @@ plugins {
+     id("org.jetbrains.kotlin.plugin.compose")
+ }
+ 
++// 正式签名：把 keystore.properties 放在项目根目录（已加入 .gitignore，切勿提交）：
++// storeFile=/path/to/guatiao.jks
++// storePassword=...
++// keyAlias=...
++// keyPassword=...
++val keystorePropsFile = rootProject.file("keystore.properties")
++val keystoreProps = java.util.Properties()
++val hasReleaseSigning = keystorePropsFile.exists()
++if (hasReleaseSigning) {
++    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
++}
++
+ // 版本号只在这里维护一处
+-val appVersionName = "2.0.0"
++val appVersionName = "2.1.0"
+ 
+ android {
+     namespace = "com.tablet.community"
+@@ -16,20 +28,35 @@ android {
+         applicationId = "com.tablet.community"
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 20
++        versionCode = 21
+         versionName = appVersionName
+         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
+         buildConfigField("String", "API_BASE", "\"https://guatiao-api.onrender.com\"")
+         vectorDrawables { useSupportLibrary = true }
+     }
+ 
++    signingConfigs {
++        if (hasReleaseSigning) {
++            create("release") {
++                storeFile = file(keystoreProps.getProperty("storeFile"))
++                storePassword = keystoreProps.getProperty("storePassword")
++                keyAlias = keystoreProps.getProperty("keyAlias")
++                keyPassword = keystoreProps.getProperty("keyPassword")
++            }
++        }
++    }
++
+     buildTypes {
+         debug {
+             applicationIdSuffix = ".debug"
+             isMinifyEnabled = false
+         }
+         release {
+-            isMinifyEnabled = false
++            isMinifyEnabled = true
++            isShrinkResources = true
++            if (hasReleaseSigning) {
++                signingConfig = signingConfigs.getByName("release")
++            }
+             proguardFiles(
+                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                 "proguard-rules.pro"
+@@ -62,7 +89,7 @@ android {
+     }
+ }
+ 
+-// 安装包副本：瓜条-v2.0.0.apk（不带 debug 字样），保留原 app-debug.apk 不重命名，
++// 安装包副本：瓜条-v2.1.0.apk（不带 debug 字样），保留原 app-debug.apk 不重命名，
+ // 避免在 AGP 仍在写文件时改名导致产物损坏。
+ tasks.matching { it.name == "assembleDebug" }.configureEach {
+     doLast {
+@@ -74,6 +101,16 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
+     }
+ }
+ 
++tasks.matching { it.name == "assembleRelease" }.configureEach {
++    doLast {
++        val outDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
++        val apk = File(outDir, "app-release.apk")
++        if (apk.exists()) {
++            apk.copyTo(File(outDir, "瓜条-v$appVersionName.apk"), overwrite = true)
++        }
++    }
++}
++
+ dependencies {
+     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+     implementation("androidx.core:core-ktx:1.13.1")
+diff --git a/app/src/main/java/com/tablet/community/CommunityViewModel.kt b/app/src/main/java/com/tablet/community/CommunityViewModel.kt
+index 3224e0c..a5c862b 100644
+--- a/app/src/main/java/com/tablet/community/CommunityViewModel.kt
++++ b/app/src/main/java/com/tablet/community/CommunityViewModel.kt
+@@ -27,6 +27,8 @@ import com.tablet.community.data.PushHelper
+ import com.tablet.community.data.RemoteNotification
+ import com.tablet.community.data.Session
+ import com.tablet.community.data.SessionStore
++import com.tablet.community.data.StateConflictException
++import com.tablet.community.data.StateSnapshot
+ import com.tablet.community.core.ME_ID
+ import java.time.Clock
+ import java.time.LocalDate
+@@ -65,13 +67,21 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         private set
+ 
+     private val syncLock = Any()
+-    private var syncRunning = false
++    /** 服务端状态版本号（乐观锁）；上传时作为 baseVersion 回传。 */
++    private var stateVersion: Long = 0L
++    /** 本地有尚未成功上传的变更；为 true 时轮询不得用服务器旧状态覆盖本地。 */
++    private var syncDirty = false
++    private var pendingSnapshot: AppState? = null
++    private var syncWorkerRunning = false
++    /** 轮询代次：退出登录/切换账号时递增，旧轮询线程自动退出。 */
++    private var pollGeneration = 0
++    private var pollingToken: String? = null
+ 
+     init {
+         if (savedSession != null) {
+             refreshFromServer()
+             primePush(savedSession)
+-            startPolling()
++            startPolling(savedSession)
+         }
+     }
+ 
+@@ -112,40 +122,56 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         }
+     }
+ 
++    private fun applyServerSnapshot(session: Session, snapshot: StateSnapshot) {
++        val remote = snapshot.state ?: return
++        OnlineApi.postMain {
++            val dirty = synchronized(syncLock) { syncDirty }
++            if (currentSession?.token == session.token && !dirty) {
++                state = remote
++                synchronized(syncLock) { stateVersion = snapshot.version }
++                store.save(remote)
++            }
++        }
++    }
++
+     private fun refreshFromServer() {
+         val session = currentSession ?: return
+         OnlineApi.background({
+             try {
+-                val remote = OnlineApi.fetchState(session.token)
+-                if (remote != null) {
+-                    OnlineApi.postMain {
+-                        if (currentSession?.token == session.token) {
+-                            state = remote
+-                            store.save(remote)
+-                        }
+-                    }
+-                }
++                applyServerSnapshot(session, OnlineApi.fetchState(session.token))
+             } catch (_: Exception) {
+             }
+         })
+     }
+ 
+-    private fun startPolling() {
++    private fun startPolling(session: Session) {
++        val generation = synchronized(syncLock) {
++            if (pollingToken == session.token) return
++            pollingToken = session.token
++            pollGeneration += 1
++            pollGeneration
++        }
+         Thread {
+-            while (true) {
++            var running = true
++            while (running) {
+                 try {
+-                    Thread.sleep(8000)
+-                    val session = currentSession ?: continue
+-                    val busy = synchronized(syncLock) { syncRunning }
+-                    if (busy) continue
+-                    val remote = OnlineApi.fetchState(session.token)
+-                    if (remote != null) {
+-                        OnlineApi.postMain {
+-                            val stillBusy = synchronized(syncLock) { syncRunning }
+-                            if (currentSession?.token == session.token && !stillBusy) {
+-                                state = remote
+-                                store.save(remote)
+-                            }
++                    Thread.sleep(15000)
++                    val stillCurrent = synchronized(syncLock) {
++                        generation == pollGeneration && pollingToken == session.token
++                    }
++                    if (!stillCurrent || currentSession?.token != session.token) {
++                        running = false
++                        break
++                    }
++                    val dirty = synchronized(syncLock) { syncDirty }
++                    if (dirty) {
++                        // 有未同步变更时先重试上传，绝不用服务器状态覆盖本地。
++                        retryPendingPush()
++                    } else {
++                        val snapshot = OnlineApi.fetchState(session.token)
++                        val knownVersion = synchronized(syncLock) { stateVersion }
++                        if (snapshot.version != knownVersion) {
++                            applyServerSnapshot(session, snapshot)
+                         }
+                     }
+                     pollPush(session)
+@@ -155,25 +181,118 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         }.apply { isDaemon = true; name = "guatiao-poll" }.start()
+     }
+ 
+-    /** 每次本地状态变更后延迟上传到服务器（合并并发请求）。 */
++    private fun stopPolling() {
++        synchronized(syncLock) {
++            pollGeneration += 1
++            pollingToken = null
++        }
++    }
++
++    override fun onCleared() {
++        stopPolling()
++        super.onCleared()
++    }
++
++    /** 每次本地状态变更后延迟上传；并发变更只保留最新快照，绝不丢弃。 */
+     private fun schedulePush() {
+         val session = currentSession ?: return
+-        val snapshot = state
++        synchronized(syncLock) {
++            pendingSnapshot = state
++            syncDirty = true
++        }
++        startSyncWorker(session)
++    }
++
++    private fun retryPendingPush() {
++        val session = currentSession ?: return
++        val hasPending = synchronized(syncLock) { syncDirty && pendingSnapshot != null }
++        if (hasPending) startSyncWorker(session)
++    }
++
++    private fun startSyncWorker(session: Session) {
++        synchronized(syncLock) {
++            if (syncWorkerRunning) return
++            syncWorkerRunning = true
++        }
+         OnlineApi.background({
++            var lastAttempted: AppState? = null
+             try {
+                 Thread.sleep(700)
+-                synchronized(syncLock) {
+-                    if (syncRunning) return@background
+-                    syncRunning = true
+-                }
+-                try {
+-                    val merged = OnlineApi.pushState(session.token, snapshot)
+-                    if (merged != null) store.save(merged)
+-                } finally {
+-                    synchronized(syncLock) { syncRunning = false }
++                while (true) {
++                    if (currentSession?.token != session.token) return@background
++                    val work = synchronized(syncLock) {
++                        val pending = pendingSnapshot
++                        if (!syncDirty || pending == null) null else pending to stateVersion
++                    } ?: return@background
++                    val snapshot = work.first
++                    lastAttempted = snapshot
++                    val baseVersion = work.second
++                    var attempt = 0
++                    var pushed = false
++                    while (!pushed) {
++                        try {
++                            val merged = OnlineApi.pushState(session.token, snapshot, baseVersion)
++                            synchronized(syncLock) {
++                                stateVersion = merged.version
++                                if (pendingSnapshot == snapshot) {
++                                    pendingSnapshot = null
++                                    syncDirty = false
++                                }
++                            }
++                            val mergedState = merged.state
++                            if (mergedState != null) {
++                                store.save(mergedState)
++                                OnlineApi.postMain {
++                                    val dirty = synchronized(syncLock) { syncDirty }
++                                    if (currentSession?.token == session.token && !dirty) {
++                                        state = mergedState
++                                    }
++                                }
++                            }
++                            pushed = true
++                        } catch (e: StateConflictException) {
++                            synchronized(syncLock) {
++                                pendingSnapshot = null
++                                syncDirty = false
++                                stateVersion = e.snapshot.version
++                            }
++                            val serverState = e.snapshot.state
++                            if (serverState != null) {
++                                store.save(serverState)
++                                OnlineApi.postMain {
++                                    if (currentSession?.token == session.token) {
++                                        state = serverState
++                                        notify("社区数据已被其他设备更新，刚才的操作未同步，请重试")
++                                    }
++                                }
++                            }
++                            return@background
++                        } catch (e: Exception) {
++                            attempt += 1
++                            if (attempt >= 3) {
++                                OnlineApi.postMain {
++                                    if (currentSession?.token == session.token) {
++                                        notify("同步失败，联网后会自动重试")
++                                    }
++                                }
++                                return@background
++                            }
++                            Thread.sleep(2000L * attempt)
++                        }
++                    }
++                    // 若上传期间又有新变更，继续上传最新快照。
++                    val more = synchronized(syncLock) { syncDirty && pendingSnapshot != null }
++                    if (!more) return@background
+                 }
+             } catch (_: Exception) {
+-                synchronized(syncLock) { syncRunning = false }
++            } finally {
++                val restart = synchronized(syncLock) {
++                    syncWorkerRunning = false
++                    syncDirty && pendingSnapshot != null &&
++                        pendingSnapshot != lastAttempted &&
++                        currentSession?.token == session.token
++                }
++                if (restart) startSyncWorker(session)
+             }
+         })
+     }
+@@ -184,6 +303,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+ 
+     fun register(inviteCode: String, username: String, password: String, displayName: String) {
+         if (authBusy) return
++        if (password.length < 8) {
++            authError = "密码至少 8 位"
++            return
++        }
+         authBusy = true
+         authError = null
+         OnlineApi.background({
+@@ -206,11 +329,16 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+                     joinedCommunityIds = local.communities.map { it.id }.toSet()
+                 )
+                 val remote = OnlineApi.fetchState(session.token)
+-                val chosen = when {
+-                    remote != null -> remote
+-                    else -> OnlineApi.pushState(session.token, seeded) ?: seeded
++                val chosen = if (remote.state != null) {
++                    remote
++                } else {
++                    try {
++                        OnlineApi.pushState(session.token, seeded, remote.version)
++                    } catch (e: StateConflictException) {
++                        e.snapshot
++                    }
+                 }
+-                OnlineApi.postMain { finishLogin(session, chosen) }
++                OnlineApi.postMain { finishLogin(session, chosen, seeded) }
+             } catch (e: ApiException) {
+                 OnlineApi.postMain { authBusy = false; authError = e.message }
+             } catch (e: Exception) {
+@@ -239,14 +367,20 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+                     isTestData = false
+                 )
+                 val local = state
+-                val chosen = remote ?: OnlineApi.pushState(
+-                    session.token,
+-                    local.copy(
+-                        users = local.users.filter { it.id != session.userId } + profile,
+-                        joinedCommunityIds = local.communities.map { it.id }.toSet()
+-                    )
+-                ) ?: local
+-                OnlineApi.postMain { finishLogin(session, chosen) }
++                val seeded = local.copy(
++                    users = local.users.filter { it.id != session.userId } + profile,
++                    joinedCommunityIds = local.communities.map { it.id }.toSet()
++                )
++                val chosen = if (remote.state != null) {
++                    remote
++                } else {
++                    try {
++                        OnlineApi.pushState(session.token, seeded, remote.version)
++                    } catch (e: StateConflictException) {
++                        e.snapshot
++                    }
++                }
++                OnlineApi.postMain { finishLogin(session, chosen, seeded) }
+             } catch (e: ApiException) {
+                 OnlineApi.postMain { authBusy = false; authError = e.message }
+             } catch (e: Exception) {
+@@ -255,12 +389,18 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         })
+     }
+ 
+-    private fun finishLogin(session: Session, remote: AppState) {
++    private fun finishLogin(session: Session, snapshot: StateSnapshot, fallback: AppState) {
+         ME_ID = session.userId
+         sessionStore.save(session)
+         currentSession = session
+-        state = remote
+-        store.save(remote)
++        val resolved = snapshot.state ?: fallback
++        state = resolved
++        synchronized(syncLock) {
++            stateVersion = snapshot.version
++            pendingSnapshot = null
++            syncDirty = false
++        }
++        store.save(resolved)
+         authBusy = false
+         authError = null
+         needLogin = false
+@@ -271,17 +411,31 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         openedCommunityId = null
+         channelCommunityId = null
+         primePush(session)
+-        startPolling()
++        startPolling(session)
+     }
+ 
+     fun logout() {
++        stopPolling()
+         sessionStore.clear()
++        store.clear()
++        PushHelper.clear(getApplication())
++        synchronized(syncLock) {
++            stateVersion = 0L
++            pendingSnapshot = null
++            syncDirty = false
++        }
+         currentSession = null
+         ME_ID = "u_me"
++        // 清掉上一账号的本地状态，避免同设备换账号时数据串号。
++        state = SeedData.seed(clock.millis(), LocalDate.now(clock))
++        publishDraft = defaultDraft()
+         needLogin = true
+         authError = null
+         destination = AppDestination.HOME
+         selectedDetail = null
++        openedCommunityId = null
++        channelCommunityId = null
++        searchQuery = ""
+     }
+ 
+     fun clearAuthError() {
+@@ -664,14 +818,4 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
+         }
+     }
+ 
+-    fun resetTestData() {
+-        val result = execute(CommunityAction.ResetTestData)
+-        if (!result.ok) return
+-        destination = AppDestination.HOME
+-        homeTab = HomeTab.DISCOVER
+-        discoverTab = DiscoverTab.RECOMMEND
+-        selectedDetail = null
+-        searchQuery = ""
+-        publishDraft = defaultDraft()
+-    }
+ }
+diff --git a/app/src/main/java/com/tablet/community/core/Actions.kt b/app/src/main/java/com/tablet/community/core/Actions.kt
+index 7be33da..15339d8 100644
+--- a/app/src/main/java/com/tablet/community/core/Actions.kt
++++ b/app/src/main/java/com/tablet/community/core/Actions.kt
+@@ -58,5 +58,6 @@ sealed interface CommunityAction {
+ 
+     data class MarkMessageRead(val messageId: String) : CommunityAction
+     data object MarkAllMessagesRead : CommunityAction
++    /** 仅供本地单元测试；联网版 UI/ViewModel 不得暴露此动作，服务端也会拒绝重置共享状态。 */
+     data object ResetTestData : CommunityAction
+ }
+diff --git a/app/src/main/java/com/tablet/community/core/CommunityEngine.kt b/app/src/main/java/com/tablet/community/core/CommunityEngine.kt
+index fc2d178..44fcf7e 100644
+--- a/app/src/main/java/com/tablet/community/core/CommunityEngine.kt
++++ b/app/src/main/java/com/tablet/community/core/CommunityEngine.kt
+@@ -454,7 +454,7 @@ class CommunityEngine {
+             return fail(state, "该投稿已处理（${submission.status.label}），无法采纳")
+         }
+         if (state.wallet.frozen < bounty.reward) {
+-            return fail(state, "冻结瓜子账目异常，无法结算，请重置内测数据")
++            return fail(state, "冻结瓜子账目异常，无法结算，请联系管理员")
+         }
+ 
+         val gen = IdGen(state.nextSeq)
+@@ -551,7 +551,7 @@ class CommunityEngine {
+         if (bounty.publisherId != ME_ID) return fail(state, "只有悬赏发布者可以撤回悬赏")
+         if (bounty.status != BountyStatus.OPEN) return fail(state, "仅征集中的悬赏可以撤回退回")
+         if (state.wallet.frozen < bounty.reward) {
+-            return fail(state, "冻结瓜子账目异常，无法退回，请重置内测数据")
++            return fail(state, "冻结瓜子账目异常，无法退回，请联系管理员")
+         }
+ 
+         val gen = IdGen(state.nextSeq)
+@@ -858,7 +858,9 @@ class CommunityEngine {
+ 
+         fun next(prefix: String): String {
+             seq += 1
+-            return "${prefix}_$seq"
++            // 带上用户 ID 与随机段，避免多用户/多设备用同一 nextSeq 时撞 ID。
++            val random = java.util.UUID.randomUUID().toString().replace("-", "").take(10)
++            return "${prefix}_${ME_ID}_${seq}_$random"
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/tablet/community/data/OnlineApi.kt b/app/src/main/java/com/tablet/community/data/OnlineApi.kt
+index b1569d2..e52075a 100644
+--- a/app/src/main/java/com/tablet/community/data/OnlineApi.kt
++++ b/app/src/main/java/com/tablet/community/data/OnlineApi.kt
+@@ -31,6 +31,16 @@ data class RemoteNotification(
+ 
+ class ApiException(message: String) : Exception(message)
+ 
++/** 服务端状态快照：version 用于乐观锁，上传时必须回传 baseVersion。 */
++data class StateSnapshot(
++    val state: AppState?,
++    val version: Long
++)
++
++/** 其他设备已先更新：携带服务端最新状态，调用方应刷新并提示用户重试。 */
++class StateConflictException(val snapshot: StateSnapshot) :
++    Exception("社区数据已被其他设备更新")
++
+ class SessionStore(context: Context) {
+     private val prefs = context.applicationContext
+         .getSharedPreferences("guatiao_session_v1", Context.MODE_PRIVATE)
+@@ -62,7 +72,7 @@ object OnlineApi {
+     private val gson = Gson()
+     private val base: String get() = BuildConfig.API_BASE.trimEnd('/')
+ 
+-    private fun request(method: String, path: String, token: String?, body: String?): String {
++    private fun requestRaw(method: String, path: String, token: String?, body: String?): Pair<Int, String> {
+         val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+             requestMethod = method
+             connectTimeout = 15000
+@@ -83,15 +93,7 @@ object OnlineApi {
+             val text = stream?.use { input ->
+                 BufferedReader(input.reader(Charsets.UTF_8)).readText()
+             } ?: ""
+-            if (code !in 200..299) {
+-                val msg = runCatching {
+-                    JsonParser.parseString(text).asJsonObject.get("error")?.asString
+-                }.getOrNull() ?: "网络请求失败（$code）"
+-                throw ApiException(msg)
+-            }
+-            return text
+-        } catch (e: ApiException) {
+-            throw e
++            return code to text
+         } catch (e: Exception) {
+             throw ApiException("无法连接服务器，请检查网络后重试")
+         } finally {
+@@ -99,6 +101,29 @@ object OnlineApi {
+         }
+     }
+ 
++    private fun request(method: String, path: String, token: String?, body: String?): String {
++        val (code, text) = requestRaw(method, path, token, body)
++        if (code !in 200..299) {
++            val msg = runCatching {
++                JsonParser.parseString(text).asJsonObject.get("error")?.asString
++            }.getOrNull() ?: "网络请求失败（$code）"
++            throw ApiException(msg)
++        }
++        return text
++    }
++
++    private fun parseSnapshot(text: String): StateSnapshot {
++        val obj = JsonParser.parseString(text).asJsonObject
++        val stateEl = obj.get("state")
++        val state = if (stateEl == null || stateEl.isJsonNull) {
++            null
++        } else {
++            gson.fromJson(stateEl, AppState::class.java)
++        }
++        val version = obj.get("version")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
++        return StateSnapshot(state, version)
++    }
++
+     private fun parseSession(text: String): Session {
+         val obj = JsonParser.parseString(text).asJsonObject
+         val token = obj.get("token").asString
+@@ -131,22 +156,28 @@ object OnlineApi {
+     }
+ 
+     @Throws(ApiException::class)
+-    fun fetchState(token: String): AppState? {
+-        val text = request("GET", "/api/state", token, null)
+-        val obj = JsonParser.parseString(text).asJsonObject
+-        val stateEl = obj.get("state")
+-        if (stateEl == null || stateEl.isJsonNull) return null
+-        return gson.fromJson(stateEl, AppState::class.java)
++    fun fetchState(token: String): StateSnapshot {
++        return parseSnapshot(request("GET", "/api/state", token, null))
+     }
+ 
+-    @Throws(ApiException::class)
+-    fun pushState(token: String, state: AppState): AppState? {
+-        val body = gson.toJson(mapOf("state" to state))
+-        val text = request("PUT", "/api/state", token, body)
+-        val obj = JsonParser.parseString(text).asJsonObject
+-        val stateEl = obj.get("state")
+-        if (stateEl == null || stateEl.isJsonNull) return null
+-        return gson.fromJson(stateEl, AppState::class.java)
++    /**
++     * 上传状态必须携带读取时的 baseVersion。服务端版本已变化时抛
++     * [StateConflictException]，绝不静默覆盖其他设备的数据。
++     */
++    @Throws(ApiException::class, StateConflictException::class)
++    fun pushState(token: String, state: AppState, baseVersion: Long): StateSnapshot {
++        val body = gson.toJson(mapOf("state" to state, "baseVersion" to baseVersion))
++        val (code, text) = requestRaw("PUT", "/api/state", token, body)
++        if (code == 409) {
++            throw StateConflictException(parseSnapshot(text))
++        }
++        if (code !in 200..299) {
++            val msg = runCatching {
++                JsonParser.parseString(text).asJsonObject.get("error")?.asString
++            }.getOrNull() ?: "网络请求失败（$code）"
++            throw ApiException(msg)
++        }
++        return parseSnapshot(text)
+     }
+ 
+     @Throws(ApiException::class)
+diff --git a/app/src/main/java/com/tablet/community/data/PushHelper.kt b/app/src/main/java/com/tablet/community/data/PushHelper.kt
+index 36752e4..b9ea865 100644
+--- a/app/src/main/java/com/tablet/community/data/PushHelper.kt
++++ b/app/src/main/java/com/tablet/community/data/PushHelper.kt
+@@ -34,6 +34,11 @@ object PushHelper {
+     fun lastSeenId(context: Context): Long =
+         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_ID, -1L)
+ 
++    fun clear(context: Context) {
++        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++            .edit().clear().apply()
++    }
++
+     fun setLastSeenId(context: Context, id: Long) {
+         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+             .edit().putLong(KEY_LAST_ID, id).apply()
+diff --git a/app/src/main/java/com/tablet/community/ui/HomeFeed.kt b/app/src/main/java/com/tablet/community/ui/HomeFeed.kt
+index 533096a..e1ce47d 100644
+--- a/app/src/main/java/com/tablet/community/ui/HomeFeed.kt
++++ b/app/src/main/java/com/tablet/community/ui/HomeFeed.kt
+@@ -153,7 +153,7 @@ fun HomeFeedScreen(
+                     vm.homeTab == HomeTab.COMMUNITY -> Triple(
+                         Icons.Rounded.Explore,
+                         "还没有社区",
+-                        "社区列表为空时请恢复内测数据。"
++                        "社区列表为空，请稍后重试或联系管理员。"
+                     )
+                     vm.homeTab == HomeTab.FOLLOW -> Triple(
+                         Icons.Rounded.Explore,
+diff --git a/app/src/main/java/com/tablet/community/ui/HomeScreens.kt b/app/src/main/java/com/tablet/community/ui/HomeScreens.kt
+index e3e1dd9..16ce681 100644
+--- a/app/src/main/java/com/tablet/community/ui/HomeScreens.kt
++++ b/app/src/main/java/com/tablet/community/ui/HomeScreens.kt
+@@ -187,7 +187,7 @@ private fun RecommendFeed(vm: CommunityViewModel, modifier: Modifier = Modifier)
+                 EmptyState(
+                     icon = Icons.Rounded.Explore,
+                     title = "还没有内容",
+-                    body = "点击左侧「发布」写下第一条内测内容，或恢复内测初始数据。"
++                    body = "点击左侧「发布」写下第一条内容。"
+                 )
+             }
+         } else {
+diff --git a/app/src/main/java/com/tablet/community/ui/LoginScreen.kt b/app/src/main/java/com/tablet/community/ui/LoginScreen.kt
+index 2649490..abe37d1 100644
+--- a/app/src/main/java/com/tablet/community/ui/LoginScreen.kt
++++ b/app/src/main/java/com/tablet/community/ui/LoginScreen.kt
+@@ -106,7 +106,7 @@ fun LoginScreen(vm: CommunityViewModel) {
+                 Spacer(Modifier.height(14.dp))
+                 AuthField(value = displayName, label = "昵称（可选）", onValue = { displayName = it })
+                 Spacer(Modifier.height(14.dp))
+-                AuthField(value = password, label = "密码（至少 6 位）", password = true, onValue = { password = it })
++                AuthField(value = password, label = "密码（至少 8 位）", password = true, onValue = { password = it })
+             } else {
+                 AuthField(value = username, label = "账号", onValue = { username = it })
+                 Spacer(Modifier.height(14.dp))
+@@ -151,6 +151,12 @@ fun LoginScreen(vm: CommunityViewModel) {
+                 color = Color(0xFFA8A29C),
+                 fontSize = 12.sp
+             )
++            Spacer(Modifier.height(8.dp))
++            Text(
++                text = "注册或登录即代表同意《用户协议》与《隐私政策》",
++                color = Color(0xFFA8A29C),
++                fontSize = 12.sp
++            )
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/tablet/community/ui/ProfileScreen.kt b/app/src/main/java/com/tablet/community/ui/ProfileScreen.kt
+index 1a2a3e7..e1d635d 100644
+--- a/app/src/main/java/com/tablet/community/ui/ProfileScreen.kt
++++ b/app/src/main/java/com/tablet/community/ui/ProfileScreen.kt
+@@ -145,7 +145,23 @@ fun ProfileScreen(vm: CommunityViewModel) {
+                     }
+                     Spacer(Modifier.height(4.dp))
+                     Row(verticalAlignment = Alignment.CenterVertically) {
+-                        Text("瓜条号：27720686870", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
++                        Text(
++                            "瓜条号：${vm.currentSession?.username ?: me.handle}",
++                            color = Color.White.copy(alpha = 0.75f),
++                            fontSize = 12.sp
++                        )
++                        Spacer(Modifier.width(16.dp))
++                        Text(
++                            text = "退出登录",
++                            color = Color.White,
++                            fontSize = 12.sp,
++                            fontWeight = FontWeight.Bold,
++                            modifier = Modifier
++                                .clip(RoundedCornerShape(999.dp))
++                                .background(Color.White.copy(alpha = 0.18f))
++                                .clickable { vm.logout() }
++                                .padding(horizontal = 12.dp, vertical = 5.dp)
++                        )
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/com/tablet/community/ui/RightPanel.kt b/app/src/main/java/com/tablet/community/ui/RightPanel.kt
+index f070068..c25298e 100644
+--- a/app/src/main/java/com/tablet/community/ui/RightPanel.kt
++++ b/app/src/main/java/com/tablet/community/ui/RightPanel.kt
+@@ -472,7 +472,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
+             EmptyState(
+                 icon = Icons.Rounded.Info,
+                 title = "这条内容不存在",
+-                body = "可能已在「恢复内测初始数据」后被清除，回到列表选择其他内容。"
++                body = "该内容可能已被删除，回到列表选择其他内容。"
+             )
+         }
+         return
+@@ -2104,7 +2104,7 @@ private fun MessagesGuidePanel(vm: CommunityViewModel) {
+ 
+         NoticeCard(
+             title = "当前消息概况",
+-            body = "共 ${messages.size} 条内测消息，其中未读 ${vm.state.unreadMessageCount()} 条。全部消息均为本地测试数据，恢复初始数据后会重置为种子状态。",
++            body = "共 ${messages.size} 条消息，其中未读 ${vm.state.unreadMessageCount()} 条。",
+             icon = Icons.Rounded.Info,
+             background = OrangeSoft.copy(alpha = 0.72f),
+             foreground = OrangeDeep
+@@ -2288,7 +2288,7 @@ private fun BoundaryPanel(vm: CommunityViewModel) {
+             RuleLine("瓜子", "可用 ${state.wallet.balance}、冻结 ${state.wallet.frozen}、总额 ${state.wallet.total}；账本 ${state.ledger.size} 笔测试流水。")
+             RuleLine("交易与评价", "${state.purchases.size} 个已购/已领取记录、${state.reviews.size} 条资源评价；均带 TEST 订单号与凭证。")
+             RuleLine("消息与账号", "${state.messages.size} 条消息（未读 ${state.unreadMessageCount()}）；关注 ${state.followedUserIds.size} 人、已加入 ${state.joinedCommunityIds.size} 个社群。")
+-            RuleLine("重置方式", "在「我的 → 我的内容」底部点击「恢复初始数据」，二次确认后重置为种子测试数据。")
++            RuleLine("数据重置", "联网版不提供普通用户重置共享数据的入口，避免误删全站内容。")
+         }
+     }
+ }
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+new file mode 100644
+index 0000000..df97d72
+--- /dev/null
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -0,0 +1,7 @@
++distributionBase=GRADLE_USER_HOME
++distributionPath=wrapper/dists
++distributionUrl=https\://services.gradle.org/distributions/gradle-8.10.2-bin.zip
++networkTimeout=10000
++validateDistributionUrl=true
++zipStoreBase=GRADLE_USER_HOME
++zipStorePath=wrapper/dists
+diff --git "a/legal/\347\224\250\346\210\267\345\215\217\350\256\256.md" "b/legal/\347\224\250\346\210\267\345\215\217\350\256\256.md"
+new file mode 100644
+index 0000000..d6c79c6
+--- /dev/null
++++ "b/legal/\347\224\250\346\210\267\345\215\217\350\256\256.md"
+@@ -0,0 +1,34 @@
++# 瓜条用户协议（草案）
++
++> 草案说明：公开使用前，请填写运营者名称与联系方式，并根据实际上线功能核对。
++
++更新日期：
++运营者：
++联系方式：
++
++## 服务说明
++
++瓜条是一个邀请制社区应用，目前处于内测阶段。应用内的“瓜子”、充值、悬赏结算与资源购买均为模拟功能，不涉及真实货币、真实支付或真实商品交付，请勿将其理解为可兑换的资产。
++
++## 账号
++
++- 注册需要邀请码，密码至少 8 位；请妥善保管账号，因保管不善造成的损失由你自行承担。
++- 不得冒充他人、批量注册或以任何方式干扰服务正常运行。
++
++## 内容规范
++
++你发布的内容应遵守法律法规，不得发布违法、侵权、色情、赌博、诈骗、垃圾广告等内容；不得发布他人的隐私信息。资源类帖子应确保你有权分享所描述的内容。
++
++我们有权对违规内容进行删除，并对违规账号采取限制或封禁措施；你可以通过举报功能反馈违规内容。
++
++## 知识产权
++
++你保留对自己所发布内容的权利，同时授予我们在本服务范围内展示、存储和传播该内容的许可。你应保证所发布内容不侵犯第三方权利。
++
++## 服务变更与中断
++
++内测期间服务可能变更、暂停或终止，数据可能重置；重要事项我们会尽量提前告知。免费内测服务按现状提供，不对可用性作保证。
++
++## 联系我们
++
++如对本协议有疑问，请通过上方联系方式联系我们。
+diff --git "a/legal/\351\232\220\347\247\201\346\224\277\347\255\226.md" "b/legal/\351\232\220\347\247\201\346\224\277\347\255\226.md"
+new file mode 100644
+index 0000000..83cbd8e
+--- /dev/null
++++ "b/legal/\351\232\220\347\247\201\346\224\277\347\255\226.md"
+@@ -0,0 +1,38 @@
++# 瓜条隐私政策（草案）
++
++> 草案说明：公开使用前，请填写运营者名称与联系方式，并根据实际上线功能（是否接入统计、推送、支付等第三方服务）逐项核对。本草案按当前版本实际收集的数据编写。
++
++更新日期：
++运营者：
++联系方式：
++
++## 我们收集什么
++
++- **账号信息**：注册时填写的账号、昵称，以及密码的加盐哈希值（我们不保存明文密码）。
++- **你发布的内容**：帖子、评论、悬赏投稿、资源信息、评价、举报内容。
++- **互动与状态数据**：点赞、收藏、关注、加入的社区、模拟瓜子余额与账本、站内消息。
++- **必要的运行信息**：为保障服务安全，服务器会记录请求时间、IP 地址等日志，并对登录等接口做限流。
++
++当前版本不收集通讯录、相册、精确位置，不接入广告与第三方统计 SDK。帖子旁显示的地区为固定演示文案，不是你的真实位置。
++
++## 我们如何使用
++
++仅用于提供社区服务本身：账号登录、内容展示与同步、互动通知、举报处理与安全风控。我们不出售你的个人信息。
++
++## 存储与安全
++
++数据存储在部署于的云服务器与数据库中；传输使用 HTTPS；密码以加盐哈希保存。但请注意，任何网络服务都无法保证绝对安全，请勿在帖子中公开身份证号、银行卡号等敏感信息，也不要使用与其他重要账号相同的密码。
++
++## 你的权利
++
++- 你可以退出登录，并清除本机保存的登录状态与本地数据。
++- 如需注销账号或删除你的个人数据，请通过上方联系方式联系我们，我们将在核实身份后处理。注销后，你发布的公开内容可能以匿名形式保留或一并删除，以处理结果告知为准。
++- 你可以举报你认为违规的内容。
++
++## 未成年人
++
++本服务面向成年人。未成年人应在监护人同意与指导下使用。
++
++## 变更
++
++本政策如有重大变更，我们会在 App 内或本页面公布更新版本。
+diff --git a/render.yaml b/render.yaml
+index 69e6f68..b7fd7fb 100644
+--- a/render.yaml
++++ b/render.yaml
+@@ -12,12 +12,28 @@ services:
+       - key: NODE_VERSION
+         value: "20"
+       - key: DATABASE_URL
+-        sync: false
++        fromDatabase:
++          name: guatiao-db
++          property: connectionString
+       - key: JWT_SECRET
+         generateValue: true
+       - key: ADMIN_TOKEN
+-        sync: false
++        generateValue: true
++      # 在 Render 控制台填写新的私有邀请码（多个用英文逗号分隔），不要写进仓库。
++      # 曾经公开的旧邀请码会在启动时自动撤销（除非在此显式重新填入）。
+       - key: INVITE_CODES
+-        value: GUATIAO-VIP
++        sync: false
+       - key: INVITE_MAX_USES
+-        value: "100"
+\ No newline at end of file
++        value: "100"
++      - key: CORS_ORIGIN
++        value: "https://mazhenzhou1996.github.io"
++      # 数据库 TLS 证书校验默认开启；只有数据库证书无法校验时才设为 "false"。
++      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
++        value: "true"
++
++databases:
++  - name: guatiao-db
++    plan: free
++    region: singapore
++    databaseName: guatiao
++    user: guatiao
+diff --git a/server/README.md b/server/README.md
+index 495ecf3..e50a900 100644
+--- a/server/README.md
++++ b/server/README.md
+@@ -1,16 +1,61 @@
+-# 瓜条社区后端（Render + Prisma Postgres）
++# 瓜条社区后端（Render + Postgres）
++
++## 部署
+ 
+-## 部署方式
+ 1. 在 Render 新建 Blueprint，选择本仓库，Render 会读取根目录的 `render.yaml`，服务名 `guatiao-api`，区域新加坡，免费计划。
+-2. 在 Render 服务环境变量中填写：
+-   - `DATABASE_URL`：Prisma Postgres 提供的连接串（`postgres://...`，需包含 `sslmode=require`）
+-   - `ADMIN_TOKEN`：自行设置一个管理密钥
+-   - `INVITE_CODES`：默认邀请码（默认 `GUATIAO-VIP`，默认可用 100 次）
+-3. 部署完成后地址为 `https://guatiao-api.onrender.com`，`/api/health` 返回 `{"ok":true}`。
++2. 在 Render 服务环境变量中填写（不要把任何真实密钥写进仓库）：
++   - `DATABASE_URL`（必填）：Postgres 连接串。
++   - `JWT_SECRET`（必填）：至少 16 位随机字符串。缺失、太短或等于旧开发默认值时服务拒绝启动。`render.yaml` 已配置自动生成；更换它会使所有已登录 token 失效。
++   - `ADMIN_TOKEN`（强烈建议必填）：管理员接口密钥。未设置时管理员接口一律禁用（403），服务本身仍可启动，以免部署卡死。
++   - `INVITE_CODES`（必填，私有）：新的邀请码，多个用英文逗号分隔。**曾经写在公开仓库里的旧邀请码已视为泄露：启动时会自动从数据库撤销，除非你在这里显式重新填入它。部署前请在 Render 设置一个全新的私有邀请码，再发给内测用户。**
++   - `INVITE_MAX_USES`（可选，默认 100）：每个环境变量邀请码的最大使用次数。
++   - `CORS_ORIGIN`（可选，默认 `https://mazhenzhou1996.github.io`）：浏览器跨域来源。Android 原生请求无 Origin，不受影响。
++   - `DATABASE_SSL_REJECT_UNAUTHORIZED`（可选，默认 `true`）：数据库 TLS 证书校验。仅当数据库证书无法校验时才设为 `false`。本地无 SSL 的数据库可设 `DATABASE_SSL=false`。
++3. 部署完成后检查健康状态：`GET https://guatiao-api.onrender.com/api/health` 应返回 `{"ok":true,"time":...}`。若返回 `Not Found`，说明服务未部署成功或域名不对，先看 Render 的部署日志与环境变量，不要先发 APK。
+ 
+ ## 接口
+-- `POST /api/auth/register`：`{ inviteCode, username, password, displayName? }`
+-- `POST /api/auth/login`：`{ username, password }`
+-- `GET /api/state` / `PUT /api/state`：社区共享状态 + 个人覆盖数据
+-- `POST /api/report`
+-- `POST /api/admin/invites`：请求头 `x-admin-token`，生成邀请码
+\ No newline at end of file
++
++- `GET /api/health`
++- `POST /api/auth/register`：`{ inviteCode, username, password, displayName? }`，密码至少 8 位。
++- `POST /api/auth/login`：`{ username, password }`；封禁账号返回 403。
++- `GET /api/me`
++- `GET /api/state`：返回 `{ state, version }`。尚无共享状态时 `state=null, version=0`。
++- `PUT /api/state`：请求体 `{ state, baseVersion }`。
++  - `baseVersion` 必须等于上次 GET/PUT 返回的 `version`；首次播种时为 `0` 或 `null`。
++  - 成功返回 `{ state, version }`，`version` 递增 1。客户端应保存新 version，并以返回的 state 为准刷新本地。
++  - 版本不一致返回 **409** `{ error, state, version }`，其中是服务端最新状态。客户端应丢弃本地未同步的全量覆盖、采用返回状态后让用户重试，不要自动用旧状态反复覆盖。
++  - 服务端以数据库旧状态为准合并（`stateGuard.js`）：既有帖子/评论/用户/社区不可由普通用户删除或改核心字段；新内容作者必须是当前账号；点赞、收藏、成员数、关注数、销量、评分由服务端按增量计算；钱包变化必须有对应账本。校验失败返回 400/403。
++  - 请求体上限 2MB。
++- `POST /api/report`：`{ targetType, targetId, reason }`
++- `GET /api/notifications`、`POST /api/notifications/read`
++
++## 管理员接口
++
++都需请求头 `x-admin-token: <ADMIN_TOKEN>`，且有 IP 限流。
++
++- `POST /api/admin/invites`：`{ code?, maxUses? }` 生成/更新邀请码。
++- `POST /api/admin/invites/revoke`：`{ code }` 撤销邀请码。
++- `GET /api/admin/reports`：查看最近 200 条举报。
++- `POST /api/admin/posts/delete`：`{ postId }` 删除帖子及其关联悬赏/资源/评论（关联资源的购买与评价一并移除），共享状态 version +1。其他客户端下次 PUT 会收到 409 并刷新。
++- `POST /api/admin/users/ban`：`{ userId }` 封禁账号；封禁后不能登录，已登录 token 调接口也返回 403。
++- `POST /api/admin/users/unban`：`{ userId }` 解封。
++
++## 限流
++
++内存限流（单实例）：登录 10 次/10 分钟/IP、注册 5 次/小时/IP、举报 20 次/小时/IP、管理员接口 30 次/10 分钟/IP，超限返回 429。多实例部署时需换共享存储。
++
++## 初始播种与已知限制
++
++- 第一个用户在共享状态为空时可上传种子状态，但有规模上限：社区 ≤20、用户 ≤50、帖子 ≤100、悬赏/资源各 ≤50、购买/评价/账本/消息各 ≤100；所有帖子/悬赏/资源必须 `isSeed=true`；钱包余额 ≤1000、冻结 ≤100。超出会被拒绝。
++- 普通用户不能新建社区、不能新增假用户、不能删除或改写既有内容；客户端“恢复内测初始数据”上传后不能覆盖共享数据（钱包不一致时整次 PUT 被拒绝）。
++- 每日奖励按 Asia/Shanghai 日期校验，+20 瓜子；测试充值只接受 60/300/680/1280 档位。两者仍是模拟货币。
++- 悬赏采纳只扣发布者冻结额，投稿人钱包不会自动到账（与当前客户端模拟结算一致）；资源购买也不给作者入账。接真实经济系统前需服务端记账改造。
++- `schemaVersion` 必须为 4；`nextSeq` 以服务端 `max(旧值, 上传值)` 为准且有上限。
++
++## 本地测试
++
++```bash
++cd server
++npm test        # node --test stateGuard.test.js，不需要数据库
++node --check index.js
++```
+diff --git a/server/index.js b/server/index.js
+index cf023f2..ba10e28 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -1,41 +1,86 @@
+ /**
+- * 瓜条社区后端（Render Web Service + Prisma Postgres）。
++ * 瓜条社区后端（Render Web Service + Postgres）。
++ *
++ * 安全模型：客户端仍上传全量 AppState，但服务端通过 stateGuard 以数据库
++ * 旧状态为准合并，只接受当前账号有权做的增量；PUT 带 baseVersion 做
++ * 乐观并发控制，版本不一致返回 409 与最新状态。
+  *
+  * 接口：
+  *   GET  /api/health
+- *   POST /api/auth/register  { inviteCode, username, password, displayName? }
++ *   POST /api/auth/register  { inviteCode, username, password(>=8), displayName? }
+  *   POST /api/auth/login     { username, password }
+  *   GET  /api/me
+- *   GET  /api/state          拉取社区全量状态（已合并当前用户的点赞/收藏/关注/加入等个人覆盖）
+- *   PUT  /api/state          上传客户端最新全量状态，服务端拆分为共享状态 + 个人覆盖
++ *   GET  /api/state          -> { state, version }
++ *   PUT  /api/state          { state, baseVersion } -> { state, version } / 409
+  *   POST /api/report         { targetType, targetId, reason }
+- *   POST /api/admin/invites  管理员生成邀请码（请求头 x-admin-token）
+- *   GET  /api/admin/reports  管理员查看举报（请求头 x-admin-token）
++ *   POST /api/admin/invites          生成邀请码（x-admin-token）
++ *   POST /api/admin/invites/revoke   撤销邀请码 { code }
++ *   GET  /api/admin/reports          查看举报
++ *   POST /api/admin/posts/delete     删除帖子 { postId }
++ *   POST /api/admin/users/ban        封禁账号 { userId }
++ *   POST /api/admin/users/unban      解封账号 { userId }
+  */
+ import http from "node:http";
+ import crypto from "node:crypto";
++import { promisify } from "node:util";
+ import pg from "pg";
++import { guardedTransition, defaultOverlay } from "./stateGuard.js";
+ 
+ const { Pool } = pg;
++const scrypt = promisify(crypto.scrypt);
+ 
+ const PORT = Number(process.env.PORT || 3000);
+ const DATABASE_URL = process.env.DATABASE_URL || "";
+-const JWT_SECRET = process.env.JWT_SECRET || "guatiao-dev-secret-change-me";
++const JWT_SECRET = process.env.JWT_SECRET || "";
+ const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
+-const DEFAULT_INVITE_CODES = (process.env.INVITE_CODES || "GUATIAO-VIP")
++const CORS_ORIGIN = process.env.CORS_ORIGIN || "https://mazhenzhou1996.github.io";
++const INVITE_CODES = (process.env.INVITE_CODES || "")
+   .split(",")
+   .map((s) => s.trim())
+   .filter(Boolean);
+-const DEFAULT_INVITE_MAX_USES = Number(process.env.INVITE_MAX_USES || 100);
++const INVITE_MAX_USES = Number(process.env.INVITE_MAX_USES || 100);
++// 曾经写死在公开仓库里的邀请码：除非运维在环境变量里显式重新启用，
++// 启动时一律从 invites 表撤销。
++const LEGACY_PUBLIC_INVITE_CODE = "GUATIAO-VIP";
++const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
++const BODY_LIMIT = 2 * 1024 * 1024;
+ 
+ if (!DATABASE_URL) {
+   console.error("DATABASE_URL is required");
+   process.exit(1);
+ }
++if (!JWT_SECRET || JWT_SECRET === LEGACY_DEV_JWT_SECRET || JWT_SECRET.length < 16) {
++  console.error("JWT_SECRET is required, must be at least 16 characters and must not be the old dev default");
++  process.exit(1);
++}
++if (!Number.isInteger(INVITE_MAX_USES) || INVITE_MAX_USES < 1 || INVITE_MAX_USES > 10000) {
++  console.error("INVITE_MAX_USES must be an integer between 1 and 10000");
++  process.exit(1);
++}
++if (!ADMIN_TOKEN) {
++  console.warn("ADMIN_TOKEN is not set: admin endpoints are disabled");
++}
++if (!INVITE_CODES.length) {
++  console.warn("INVITE_CODES is not set: no new invite codes will be seeded; registration only works with existing unrevoked codes");
++}
++
++function databaseSsl() {
++  if (process.env.DATABASE_SSL === "false") return false;
++  try {
++    const url = new URL(DATABASE_URL);
++    // Render 内网连接串的主机名不含点，走私有网络，不做公网 TLS 校验。
++    if (!url.hostname.includes(".") || url.searchParams.get("sslmode") === "disable") {
++      return false;
++    }
++  } catch {
++    // 连接串格式异常时交给 pg 报错，这里按默认 TLS 处理。
++  }
++  return { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false" };
++}
+ 
+ const pool = new Pool({
+   connectionString: DATABASE_URL,
+-  ssl: { rejectUnauthorized: false },
++  ssl: databaseSsl(),
+   max: 5,
+ });
+ 
+@@ -43,8 +88,10 @@ const SCHEMA_SQL = `
+ CREATE TABLE IF NOT EXISTS app_state (
+   id INTEGER PRIMARY KEY,
+   data JSONB NOT NULL,
+-  updated_at BIGINT NOT NULL
++  updated_at BIGINT NOT NULL,
++  version BIGINT NOT NULL DEFAULT 0
+ );
++ALTER TABLE app_state ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
+ CREATE TABLE IF NOT EXISTS accounts (
+   id TEXT PRIMARY KEY,
+   username TEXT NOT NULL,
+@@ -52,8 +99,10 @@ CREATE TABLE IF NOT EXISTS accounts (
+   password_hash TEXT NOT NULL,
+   display_name TEXT NOT NULL,
+   invite_code TEXT,
+-  created_at BIGINT NOT NULL
++  created_at BIGINT NOT NULL,
++  banned BOOLEAN NOT NULL DEFAULT FALSE
+ );
++ALTER TABLE accounts ADD COLUMN IF NOT EXISTS banned BOOLEAN NOT NULL DEFAULT FALSE;
+ CREATE TABLE IF NOT EXISTS invites (
+   code TEXT PRIMARY KEY,
+   max_uses INTEGER NOT NULL DEFAULT 1,
+@@ -90,48 +139,102 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, id D
+ 
+ async function initDb() {
+   await pool.query(SCHEMA_SQL);
+-  for (const code of DEFAULT_INVITE_CODES) {
++  for (const code of INVITE_CODES) {
+     await pool.query(
+       "INSERT INTO invites(code, max_uses, uses, created_at) VALUES($1,$2,0,$3) ON CONFLICT (code) DO NOTHING",
+-      [code, DEFAULT_INVITE_MAX_USES, Date.now()]
++      [code, INVITE_MAX_USES, Date.now()]
+     );
+   }
++  if (!INVITE_CODES.includes(LEGACY_PUBLIC_INVITE_CODE)) {
++    await pool.query("DELETE FROM invites WHERE code=$1", [LEGACY_PUBLIC_INVITE_CODE]);
++  }
++}
++
++function corsHeaders(req) {
++  const origin = req.headers.origin;
++  const headers = {
++    "access-control-allow-headers": "content-type, authorization, x-admin-token",
++    "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
++    vary: "Origin",
++  };
++  // 无 Origin 的 Android 原生请求不受 CORS 影响；浏览器只放行配置的来源。
++  if (!origin || origin === CORS_ORIGIN) {
++    headers["access-control-allow-origin"] = origin || CORS_ORIGIN;
++  }
++  return headers;
+ }
+ 
+-function json(res, status, body) {
++function json(req, res, status, body) {
+   const data = JSON.stringify(body);
+   res.writeHead(status, {
+     "content-type": "application/json; charset=utf-8",
+-    "access-control-allow-origin": "*",
+-    "access-control-allow-headers": "content-type, authorization, x-admin-token",
+-    "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+     "cache-control": "no-store",
++    ...corsHeaders(req),
+   });
+   res.end(data);
+ }
+ 
+-async function readBody(req, limit = 8 * 1024 * 1024) {
++async function readBody(req, limit = BODY_LIMIT) {
+   const chunks = [];
+   let size = 0;
+   for await (const chunk of req) {
+     size += chunk.length;
+-    if (size > limit) throw new Error("BODY_TOO_LARGE");
++    if (size > limit) {
++      const error = new Error("内容过大");
++      error.status = 413;
++      throw error;
++    }
+     chunks.push(chunk);
+   }
+   if (!chunks.length) return {};
+-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
++  try {
++    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
++  } catch {
++    const error = new Error("请求体不是合法 JSON");
++    error.status = 400;
++    throw error;
++  }
++}
++
++// 内存限流：IP + 路径。单实例内测足够；多实例部署时需换共享存储。
++const rateBuckets = new Map();
++function clientIp(req) {
++  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
++  return forwarded || req.socket.remoteAddress || "unknown";
++}
++function rateLimited(req, path, limit, windowMs) {
++  const now = Date.now();
++  if (rateBuckets.size > 10000) {
++    for (const [key, bucket] of rateBuckets) {
++      if (bucket.resetAt <= now) rateBuckets.delete(key);
++    }
++  }
++  const key = `${clientIp(req)}\n${path}`;
++  let bucket = rateBuckets.get(key);
++  if (!bucket || bucket.resetAt <= now) {
++    bucket = { count: 0, resetAt: now + windowMs };
++    rateBuckets.set(key, bucket);
++  }
++  bucket.count += 1;
++  return bucket.count > limit;
+ }
++const RATE_LIMITS = [
++  { match: (path) => path === "/api/auth/login", limit: 10, windowMs: 10 * 60 * 1000 },
++  { match: (path) => path === "/api/auth/register", limit: 5, windowMs: 60 * 60 * 1000 },
++  { match: (path) => path === "/api/report", limit: 20, windowMs: 60 * 60 * 1000 },
++  { match: (path) => path.startsWith("/api/admin/"), limit: 30, windowMs: 10 * 60 * 1000 },
++];
+ 
+-function hashPassword(password) {
++async function hashPassword(password) {
+   const salt = crypto.randomBytes(16).toString("hex");
+-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
++  const hash = (await scrypt(password, salt, 64)).toString("hex");
+   return `${salt}:${hash}`;
+ }
+ 
+-function verifyPassword(password, stored) {
++async function verifyPassword(password, stored) {
+   const [salt, hash] = String(stored || "").split(":");
+   if (!salt || !hash) return false;
+-  const test = crypto.scryptSync(password, salt, 64);
++  const test = await scrypt(password, salt, 64);
+   const expected = Buffer.from(hash, "hex");
+   return expected.length === test.length && crypto.timingSafeEqual(expected, test);
+ }
+@@ -163,21 +266,18 @@ async function authAccount(req) {
+   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+   const uid = verifyToken(token);
+   if (!uid) return null;
+-  const r = await pool.query("SELECT id, username, display_name, invite_code, created_at FROM accounts WHERE id=$1", [uid]);
++  const r = await pool.query(
++    "SELECT id, username, display_name, invite_code, created_at, banned FROM accounts WHERE id=$1",
++    [uid]
++  );
+   return r.rows[0] || null;
+ }
+ 
+-function defaultOverlay() {
+-  return {
+-    likedPosts: [],
+-    favPosts: [],
+-    likedComments: [],
+-    followedUserIds: [],
+-    joinedCommunityIds: [],
+-    wallet: { balance: 0, frozen: 0, lastRewardDate: null, streak: 0 },
+-    ledger: [],
+-    messages: [],
+-  };
++function isAdmin(req) {
++  if (!ADMIN_TOKEN) return false;
++  const provided = Buffer.from(String(req.headers["x-admin-token"] || ""));
++  const expected = Buffer.from(ADMIN_TOKEN);
++  return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+ }
+ 
+ function mergeState(shared, overlay) {
+@@ -201,65 +301,6 @@ function mergeState(shared, overlay) {
+   };
+ }
+ 
+-function splitState(state, account) {
+-  const posts = state.posts || [];
+-  const likedPosts = [];
+-  const favPosts = [];
+-  const likedComments = [];
+-  const sharedPosts = posts.map((p) => {
+-    if (p.likedByMe) likedPosts.push(p.id);
+-    if (p.favoritedByMe) favPosts.push(p.id);
+-    return {
+-      ...p,
+-      likedByMe: false,
+-      favoritedByMe: false,
+-      comments: (p.comments || []).map((c) => {
+-        if (c.likedByMe) likedComments.push(c.id);
+-        return { ...c, likedByMe: false };
+-      }),
+-    };
+-  });
+-  let users = state.users || [];
+-  if (account && !users.some((u) => u.id === account.id)) {
+-    users = [
+-      ...users,
+-      {
+-        id: account.id,
+-        name: account.display_name || account.username,
+-        handle: "@" + account.username,
+-        bio: "瓜条社区用户",
+-        badge: "社区成员",
+-        followers: 0,
+-        following: 0,
+-        palette: 2,
+-        isTestData: false,
+-      },
+-    ];
+-  }
+-  return {
+-    shared: {
+-      ...state,
+-      users,
+-      posts: sharedPosts,
+-      followedUserIds: [],
+-      joinedCommunityIds: [],
+-      wallet: defaultOverlay().wallet,
+-      ledger: [],
+-      messages: [],
+-    },
+-    overlay: {
+-      likedPosts,
+-      favPosts,
+-      likedComments,
+-      followedUserIds: state.followedUserIds || [],
+-      joinedCommunityIds: state.joinedCommunityIds || [],
+-      wallet: state.wallet || defaultOverlay().wallet,
+-      ledger: state.ledger || [],
+-      messages: state.messages || [],
+-    },
+-  };
+-}
+-
+ function validateUsername(raw) {
+   const name = String(raw || "").trim();
+   if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]{2,20}$/.test(name)) return null;
+@@ -272,9 +313,11 @@ async function handleRegister(req, res) {
+   const username = validateUsername(body.username);
+   const password = String(body.password || "");
+   const displayName = String(body.displayName || "").trim() || username;
+-  if (!inviteCode) return json(res, 400, { error: "请输入邀请码" });
+-  if (!username) return json(res, 400, { error: "账号需为 2-20 位中文、字母、数字或下划线" });
+-  if (password.length < 6) return json(res, 400, { error: "密码至少 6 位" });
++  if (!inviteCode) return json(req, res, 400, { error: "请输入邀请码" });
++  if (!username) return json(req, res, 400, { error: "账号需为 2-20 位中文、字母、数字或下划线" });
++  if (displayName.length > 40) return json(req, res, 400, { error: "昵称不能超过 40 个字" });
++  if (password.length < 8) return json(req, res, 400, { error: "密码至少 8 位" });
++  const passwordHash = await hashPassword(password);
+ 
+   const client = await pool.connect();
+   try {
+@@ -282,26 +325,26 @@ async function handleRegister(req, res) {
+     const inv = await client.query("SELECT * FROM invites WHERE code=$1 FOR UPDATE", [inviteCode]);
+     if (!inv.rows.length) {
+       await client.query("ROLLBACK");
+-      return json(res, 400, { error: "邀请码无效" });
++      return json(req, res, 400, { error: "邀请码无效" });
+     }
+     if (inv.rows[0].uses >= inv.rows[0].max_uses) {
+       await client.query("ROLLBACK");
+-      return json(res, 400, { error: "邀请码使用次数已满" });
++      return json(req, res, 400, { error: "邀请码使用次数已满" });
+     }
+     const exists = await client.query("SELECT 1 FROM accounts WHERE username_lower=$1", [username.toLowerCase()]);
+     if (exists.rows.length) {
+       await client.query("ROLLBACK");
+-      return json(res, 409, { error: "账号已存在" });
++      return json(req, res, 409, { error: "账号已存在" });
+     }
+     const id = "u_" + crypto.randomBytes(5).toString("hex");
+     const now = Date.now();
+     await client.query(
+       "INSERT INTO accounts(id, username, username_lower, password_hash, display_name, invite_code, created_at) VALUES($1,$2,$3,$4,$5,$6,$7)",
+-      [id, username, username.toLowerCase(), hashPassword(password), displayName, inviteCode, now]
++      [id, username, username.toLowerCase(), passwordHash, displayName, inviteCode, now]
+     );
+     await client.query("UPDATE invites SET uses = uses + 1 WHERE code=$1", [inviteCode]);
+     await client.query("COMMIT");
+-    return json(res, 200, {
++    return json(req, res, 200, {
+       token: signToken(id),
+       user: { id, username, displayName, inviteCode, createdAt: now },
+     });
+@@ -317,13 +360,14 @@ async function handleLogin(req, res) {
+   const body = await readBody(req);
+   const username = String(body.username || "").trim().toLowerCase();
+   const password = String(body.password || "");
+-  if (!username || !password) return json(res, 400, { error: "请输入账号和密码" });
++  if (!username || !password) return json(req, res, 400, { error: "请输入账号和密码" });
+   const r = await pool.query("SELECT * FROM accounts WHERE username_lower=$1", [username]);
+   const account = r.rows[0];
+-  if (!account || !verifyPassword(password, account.password_hash)) {
+-    return json(res, 401, { error: "账号或密码错误" });
++  if (!account || !(await verifyPassword(password, account.password_hash))) {
++    return json(req, res, 401, { error: "账号或密码错误" });
+   }
+-  return json(res, 200, {
++  if (account.banned) return json(req, res, 403, { error: "账号已被封禁" });
++  return json(req, res, 200, {
+     token: signToken(account.id),
+     user: {
+       id: account.id,
+@@ -335,12 +379,12 @@ async function handleLogin(req, res) {
+   });
+ }
+ 
+-async function handleGetState(account, res) {
+-  const st = await pool.query("SELECT data FROM app_state WHERE id=1");
+-  if (!st.rows.length) return json(res, 200, { state: null });
++async function handleGetState(req, res, account) {
++  const st = await pool.query("SELECT data, version FROM app_state WHERE id=1");
++  if (!st.rows.length) return json(req, res, 200, { state: null, version: 0 });
+   const ov = await pool.query("SELECT data FROM overlays WHERE user_id=$1", [account.id]);
+   const merged = mergeState(st.rows[0].data, ov.rows[0]?.data || {});
+-  return json(res, 200, { state: merged });
++  return json(req, res, 200, { state: merged, version: Number(st.rows[0].version) });
+ }
+ 
+ async function notifyIfRealUser(client, userId, actorId, actorName, type, title, body, postId) {
+@@ -353,7 +397,7 @@ async function notifyIfRealUser(client, userId, actorId, actorName, type, title,
+   );
+ }
+ 
+-/** 对比上传前后的状态：新评论、新点赞、新收藏 -> 给内容作者生成推送通知。 */
++/** 基于服务端合并后的状态 diff：新评论、新点赞、新收藏 -> 给内容作者生成通知。 */
+ async function diffAndNotify(client, oldShared, oldOverlay, newShared, newOverlay, account) {
+   const actorName = account.display_name || account.username;
+   const oldPosts = new Map((oldShared?.posts || []).map((p) => [p.id, p]));
+@@ -364,7 +408,7 @@ async function diffAndNotify(client, oldShared, oldOverlay, newShared, newOverla
+     const oldP = oldPosts.get(p.id);
+     const oldCommentIds = new Set((oldP?.comments || []).map((c) => c.id));
+     for (const c of p.comments || []) {
+-      if (oldCommentIds.has(c.id)) continue;
++      if (oldCommentIds.has(c.id) || c.authorId !== account.id) continue;
+       await notifyIfRealUser(
+         client, p.authorId, account.id, actorName, "comment",
+         "有人评论了你的帖子", `${actorName}：${String(c.content || "").slice(0, 80)}`, p.id
+@@ -396,18 +440,48 @@ async function diffAndNotify(client, oldShared, oldOverlay, newShared, newOverla
+ async function handlePutState(req, res, account) {
+   const body = await readBody(req);
+   const state = body.state;
+-  if (!state || typeof state !== "object") return json(res, 400, { error: "state is required" });
+-  const { shared, overlay } = splitState(state, account);
++  if (!state || typeof state !== "object") return json(req, res, 400, { error: "state is required" });
++  const baseVersion = body.baseVersion;
+   const client = await pool.connect();
+   try {
+     await client.query("BEGIN");
+-    const oldSt = await client.query("SELECT data FROM app_state WHERE id=1");
++    const oldSt = await client.query("SELECT data, version FROM app_state WHERE id=1 FOR UPDATE");
+     const oldOv = await client.query("SELECT data FROM overlays WHERE user_id=$1", [account.id]);
+     const oldShared = oldSt.rows[0]?.data || null;
++    const oldVersion = oldSt.rows.length ? Number(oldSt.rows[0].version) : 0;
+     const oldOverlay = oldOv.rows[0]?.data || {};
++
++    const versionOk = oldShared == null
++      ? baseVersion == null || baseVersion === 0
++      : baseVersion === oldVersion;
++    if (!versionOk) {
++      await client.query("ROLLBACK");
++      return json(req, res, 409, {
++        error: "状态已更新，请刷新后重试",
++        state: oldShared ? mergeState(oldShared, oldOverlay) : null,
++        version: oldVersion,
++      });
++    }
++
++    let guarded;
++    try {
++      guarded = guardedTransition({
++        oldShared,
++        oldOverlay,
++        proposedState: state,
++        account,
++        now: Date.now(),
++      });
++    } catch (e) {
++      await client.query("ROLLBACK");
++      return json(req, res, e.status || 400, { error: e.message || "状态校验失败" });
++    }
++    const { shared, overlay } = guarded;
++    const newVersion = oldVersion + 1;
+     await client.query(
+-      "INSERT INTO app_state(id, data, updated_at) VALUES(1,$1,$2) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+-      [JSON.stringify(shared), Date.now()]
++      `INSERT INTO app_state(id, data, updated_at, version) VALUES(1,$1,$2,$3)
++       ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at, version=EXCLUDED.version`,
++      [JSON.stringify(shared), Date.now(), newVersion]
+     );
+     await client.query(
+       "INSERT INTO overlays(user_id, data, updated_at) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at",
+@@ -417,7 +491,46 @@ async function handlePutState(req, res, account) {
+       await diffAndNotify(client, oldShared, oldOverlay, shared, overlay, account);
+     }
+     await client.query("COMMIT");
+-    return json(res, 200, { state: mergeState(shared, overlay) });
++    return json(req, res, 200, { state: mergeState(shared, overlay), version: newVersion });
++  } catch (e) {
++    await client.query("ROLLBACK").catch(() => {});
++    throw e;
++  } finally {
++    client.release();
++  }
++}
++
++async function handleAdminDeletePost(req, res) {
++  const body = await readBody(req);
++  const postId = String(body.postId || "");
++  if (!postId) return json(req, res, 400, { error: "postId is required" });
++  const client = await pool.connect();
++  try {
++    await client.query("BEGIN");
++    const st = await client.query("SELECT data, version FROM app_state WHERE id=1 FOR UPDATE");
++    if (!st.rows.length) {
++      await client.query("ROLLBACK");
++      return json(req, res, 404, { error: "共享状态不存在" });
++    }
++    const shared = st.rows[0].data;
++    const posts = shared.posts || [];
++    if (!posts.some((p) => p.id === postId)) {
++      await client.query("ROLLBACK");
++      return json(req, res, 404, { error: "帖子不存在" });
++    }
++    const removedResourceIds = new Set((shared.resources || []).filter((r) => r.postId === postId).map((r) => r.id));
++    shared.posts = posts.filter((p) => p.id !== postId);
++    shared.bounties = (shared.bounties || []).filter((b) => b.postId !== postId);
++    shared.resources = (shared.resources || []).filter((r) => r.postId !== postId);
++    shared.purchases = (shared.purchases || []).filter((p) => !removedResourceIds.has(p.resourceId));
++    shared.reviews = (shared.reviews || []).filter((r) => !removedResourceIds.has(r.resourceId));
++    const newVersion = Number(st.rows[0].version) + 1;
++    await client.query(
++      "UPDATE app_state SET data=$1, updated_at=$2, version=$3 WHERE id=1",
++      [JSON.stringify(shared), Date.now(), newVersion]
++    );
++    await client.query("COMMIT");
++    return json(req, res, 200, { ok: true, postId, version: newVersion });
+   } catch (e) {
+     await client.query("ROLLBACK").catch(() => {});
+     throw e;
+@@ -428,45 +541,72 @@ async function handlePutState(req, res, account) {
+ 
+ const server = http.createServer(async (req, res) => {
+   try {
++    const url = new URL(req.url, "http://localhost");
++    const path = url.pathname;
++
+     if (req.method === "OPTIONS") {
+-      res.writeHead(204, {
+-        "access-control-allow-origin": "*",
+-        "access-control-allow-headers": "content-type, authorization, x-admin-token",
+-        "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+-      });
++      res.writeHead(204, corsHeaders(req));
+       return res.end();
+     }
+-    const url = new URL(req.url, "http://localhost");
+-    const path = url.pathname;
++
++    const rateRule = RATE_LIMITS.find((rule) => rule.match(path));
++    if (rateRule && rateLimited(req, path, rateRule.limit, rateRule.windowMs)) {
++      return json(req, res, 429, { error: "请求过于频繁，请稍后再试" });
++    }
+ 
+     if (req.method === "GET" && path === "/api/health") {
+-      return json(res, 200, { ok: true, time: Date.now() });
++      return json(req, res, 200, { ok: true, time: Date.now() });
+     }
+     if (req.method === "POST" && path === "/api/auth/register") return await handleRegister(req, res);
+     if (req.method === "POST" && path === "/api/auth/login") return await handleLogin(req, res);
+ 
+-    if (req.method === "POST" && path === "/api/admin/invites") {
+-      if (!ADMIN_TOKEN || req.headers["x-admin-token"] !== ADMIN_TOKEN) return json(res, 403, { error: "forbidden" });
+-      const body = await readBody(req);
+-      const code = String(body.code || ("GT" + crypto.randomBytes(4).toString("hex").toUpperCase())).trim();
+-      const maxUses = Number(body.maxUses || 1);
+-      await pool.query(
+-        "INSERT INTO invites(code, max_uses, uses, created_at) VALUES($1,$2,0,$3) ON CONFLICT (code) DO UPDATE SET max_uses=EXCLUDED.max_uses",
+-        [code, maxUses, Date.now()]
+-      );
+-      return json(res, 200, { code, maxUses });
+-    }
+-    if (req.method === "GET" && path === "/api/admin/reports") {
+-      if (!ADMIN_TOKEN || req.headers["x-admin-token"] !== ADMIN_TOKEN) return json(res, 403, { error: "forbidden" });
+-      const r = await pool.query("SELECT * FROM reports ORDER BY id DESC LIMIT 200");
+-      return json(res, 200, { reports: r.rows });
++    if (path.startsWith("/api/admin/")) {
++      if (!isAdmin(req)) return json(req, res, 403, { error: "forbidden" });
++      if (req.method === "POST" && path === "/api/admin/invites") {
++        const body = await readBody(req);
++        const code = String(body.code || ("GT" + crypto.randomBytes(4).toString("hex").toUpperCase())).trim();
++        const maxUses = Number(body.maxUses || 1);
++        if (!code || code.length > 80 || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10000) {
++          return json(req, res, 400, { error: "邀请码或次数不合法" });
++        }
++        await pool.query(
++          "INSERT INTO invites(code, max_uses, uses, created_at) VALUES($1,$2,0,$3) ON CONFLICT (code) DO UPDATE SET max_uses=EXCLUDED.max_uses",
++          [code, maxUses, Date.now()]
++        );
++        return json(req, res, 200, { code, maxUses });
++      }
++      if (req.method === "POST" && path === "/api/admin/invites/revoke") {
++        const body = await readBody(req);
++        const code = String(body.code || "").trim();
++        if (!code) return json(req, res, 400, { error: "code is required" });
++        const r = await pool.query("DELETE FROM invites WHERE code=$1", [code]);
++        return json(req, res, 200, { ok: true, code, revoked: r.rowCount > 0 });
++      }
++      if (req.method === "GET" && path === "/api/admin/reports") {
++        const r = await pool.query("SELECT * FROM reports ORDER BY id DESC LIMIT 200");
++        return json(req, res, 200, { reports: r.rows });
++      }
++      if (req.method === "POST" && path === "/api/admin/posts/delete") {
++        return await handleAdminDeletePost(req, res);
++      }
++      if (req.method === "POST" && (path === "/api/admin/users/ban" || path === "/api/admin/users/unban")) {
++        const body = await readBody(req);
++        const userId = String(body.userId || "");
++        if (!userId) return json(req, res, 400, { error: "userId is required" });
++        const banned = path.endsWith("/ban");
++        const r = await pool.query("UPDATE accounts SET banned=$1 WHERE id=$2", [banned, userId]);
++        if (!r.rowCount) return json(req, res, 404, { error: "账号不存在" });
++        return json(req, res, 200, { ok: true, userId, banned });
++      }
++      return json(req, res, 404, { error: "not found" });
+     }
+ 
+     const account = await authAccount(req);
+-    if (!account) return json(res, 401, { error: "请先登录" });
++    if (!account) return json(req, res, 401, { error: "请先登录" });
++    if (account.banned) return json(req, res, 403, { error: "账号已被封禁" });
+ 
+     if (req.method === "GET" && path === "/api/me") {
+-      return json(res, 200, {
++      return json(req, res, 200, {
+         user: {
+           id: account.id,
+           username: account.username,
+@@ -476,13 +616,13 @@ const server = http.createServer(async (req, res) => {
+         },
+       });
+     }
+-    if (req.method === "GET" && path === "/api/state") return await handleGetState(account, res);
++    if (req.method === "GET" && path === "/api/state") return await handleGetState(req, res, account);
+     if (req.method === "GET" && path === "/api/notifications") {
+       const r = await pool.query(
+         "SELECT id, type, title, body, post_id, created_at, read FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 50",
+         [account.id]
+       );
+-      return json(res, 200, {
++      return json(req, res, 200, {
+         items: r.rows.map((row) => ({
+           id: Number(row.id),
+           type: row.type,
+@@ -503,22 +643,22 @@ const server = http.createServer(async (req, res) => {
+       } else {
+         await pool.query("UPDATE notifications SET read=TRUE WHERE user_id=$1", [account.id]);
+       }
+-      return json(res, 200, { ok: true });
++      return json(req, res, 200, { ok: true });
+     }
+     if (req.method === "PUT" && path === "/api/state") return await handlePutState(req, res, account);
+     if (req.method === "POST" && path === "/api/report") {
+       const body = await readBody(req);
+       await pool.query(
+         "INSERT INTO reports(reporter_id, target_type, target_id, reason, created_at) VALUES($1,$2,$3,$4,$5)",
+-        [account.id, String(body.targetType || ""), String(body.targetId || ""), String(body.reason || "").slice(0, 500), Date.now()]
++        [account.id, String(body.targetType || "").slice(0, 40), String(body.targetId || "").slice(0, 80), String(body.reason || "").slice(0, 500), Date.now()]
+       );
+-      return json(res, 200, { ok: true });
++      return json(req, res, 200, { ok: true });
+     }
+-    return json(res, 404, { error: "not found" });
++    return json(req, res, 404, { error: "not found" });
+   } catch (e) {
+     console.error(e);
+-    if (e.message === "BODY_TOO_LARGE") return json(res, 413, { error: "内容过大" });
+-    return json(res, 500, { error: "服务器开小差了，请稍后再试" });
++    if (e.status) return json(req, res, e.status, { error: e.message });
++    return json(req, res, 500, { error: "服务器开小差了，请稍后再试" });
+   }
+ });
+ 
+@@ -527,4 +667,4 @@ initDb()
+   .catch((e) => {
+     console.error("initDb failed", e);
+     process.exit(1);
+-  });
+\ No newline at end of file
++  });
+diff --git a/server/package.json b/server/package.json
+index bd8301f..41d2a9c 100644
+--- a/server/package.json
++++ b/server/package.json
+@@ -8,9 +8,10 @@
+     "node": ">=20"
+   },
+   "scripts": {
+-    "start": "node index.js"
++    "start": "node index.js",
++    "test": "node --test stateGuard.test.js"
+   },
+   "dependencies": {
+     "pg": "^8.13.1"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/server/stateGuard.js b/server/stateGuard.js
+new file mode 100644
+index 0000000..9865e32
+--- /dev/null
++++ b/server/stateGuard.js
+@@ -0,0 +1,1009 @@
++/**
++ * 服务端状态守卫：客户端仍上传全量 AppState，但服务端绝不直接信任它。
++ *
++ * 原则：
++ * - 以数据库中的 oldShared / oldOverlay 为准合并；
++ * - 既有共享实体不可由普通用户删除或改核心字段（删除/篡改会被忽略，保留旧值）；
++ * - 只接受当前账号有权新增的帖子、评论、投稿、购买、评价和账本变化；
++ * - 计数器（点赞、收藏、成员数、关注数、销量、评分）由服务端按增量计算；
++ * - 钱包变化必须能被新增 ledger 逐笔解释。
++ */
++
++const SCHEMA_VERSION = 4;
++const MAX_NEXT_SEQ = 10_000_000;
++const MAX_WALLET = 100_000;
++const RECHARGE_AMOUNTS = new Set([60, 300, 680, 1280]);
++const POST_KINDS = new Set(["IMAGE_TEXT", "QUESTION", "BOUNTY", "RESOURCE"]);
++const RESOURCE_CATEGORIES = new Set(["效率模板", "学习笔记", "设计素材", "开发源码", "其他原创"]);
++const MESSAGE_TYPES = new Set(["SYSTEM", "INTERACTION", "BOUNTY", "RESOURCE", "WALLET"]);
++const TARGET_TYPES = new Set(["POST", "RESOURCE", "BOUNTY"]);
++const BOUNTY_STATUSES = new Set(["OPEN", "ADOPTED", "WITHDRAWN"]);
++const SUBMISSION_STATUSES = new Set(["SUBMITTED", "ADOPTED", "RETURNED", "NOT_SELECTED"]);
++
++export class GuardError extends Error {
++  constructor(status, message) {
++    super(message);
++    this.status = status;
++  }
++}
++
++function fail(status, message) {
++  throw new GuardError(status, message);
++}
++
++function clone(value) {
++  return value == null ? value : structuredClone(value);
++}
++
++function isRecord(value) {
++  return value !== null && typeof value === "object" && !Array.isArray(value);
++}
++
++function asArray(value, name, max = 10000) {
++  if (!Array.isArray(value)) fail(400, `${name} 必须是数组`);
++  if (value.length > max) fail(400, `${name} 数量超过上限`);
++  return value;
++}
++
++function validId(value, name = "id") {
++  if (typeof value !== "string" || value.length < 1 || value.length > 80 || !/^[A-Za-z0-9_.:-]+$/.test(value)) {
++    fail(400, `${name} 不合法`);
++  }
++  return value;
++}
++
++function text(value, name, min, max, { trim = true } = {}) {
++  if (typeof value !== "string") fail(400, `${name} 必须是字符串`);
++  const out = trim ? value.trim() : value;
++  if (out.length < min || out.length > max) fail(400, `${name} 长度需为 ${min}-${max}`);
++  return out;
++}
++
++function optionalText(value, name, max) {
++  if (value == null) return null;
++  return text(value, name, 0, max);
++}
++
++function intIn(value, name, min, max) {
++  if (!Number.isInteger(value) || value < min || value > max) {
++    fail(400, `${name} 必须是 ${min}-${max} 的整数`);
++  }
++  return value;
++}
++
++function mapById(list, name) {
++  const map = new Map();
++  for (const item of list) {
++    if (!isRecord(item)) fail(400, `${name} 中存在非法记录`);
++    const id = validId(item.id, `${name}.id`);
++    if (map.has(id)) fail(400, `${name} 中存在重复 id: ${id}`);
++    map.set(id, item);
++  }
++  return map;
++}
++
++function idSet(value, name, max = 10000) {
++  const list = asArray(value, name, max);
++  const set = new Set();
++  for (const id of list) {
++    validId(id, name);
++    if (set.has(id)) fail(400, `${name} 中存在重复 id`);
++    set.add(id);
++  }
++  return set;
++}
++
++function accountInfo(account) {
++  if (!isRecord(account) || !account.id) fail(403, "账号无效");
++  const id = validId(String(account.id), "account.id");
++  const username = text(String(account.username || ""), "account.username", 1, 40);
++  const displayName = text(String(account.display_name || account.displayName || username), "account.displayName", 1, 40);
++  return { id, username, displayName, handle: `@${username}` };
++}
++
++export function defaultOverlay() {
++  return {
++    likedPosts: [],
++    favPosts: [],
++    likedComments: [],
++    followedUserIds: [],
++    joinedCommunityIds: [],
++    wallet: { balance: 0, frozen: 0, lastRewardDate: null, streak: 0 },
++    ledger: [],
++    messages: [],
++  };
++}
++
++function normalizeOverlay(oldOverlay) {
++  const base = defaultOverlay();
++  const o = isRecord(oldOverlay) ? oldOverlay : {};
++  const wallet = isRecord(o.wallet) ? o.wallet : {};
++  return {
++    likedPosts: Array.isArray(o.likedPosts) ? [...o.likedPosts] : base.likedPosts,
++    favPosts: Array.isArray(o.favPosts) ? [...o.favPosts] : base.favPosts,
++    likedComments: Array.isArray(o.likedComments) ? [...o.likedComments] : base.likedComments,
++    followedUserIds: Array.isArray(o.followedUserIds) ? [...o.followedUserIds] : base.followedUserIds,
++    joinedCommunityIds: Array.isArray(o.joinedCommunityIds) ? [...o.joinedCommunityIds] : base.joinedCommunityIds,
++    wallet: {
++      balance: Number.isInteger(wallet.balance) ? wallet.balance : 0,
++      frozen: Number.isInteger(wallet.frozen) ? wallet.frozen : 0,
++      lastRewardDate: typeof wallet.lastRewardDate === "string" ? wallet.lastRewardDate : null,
++      streak: Number.isInteger(wallet.streak) ? wallet.streak : 0,
++    },
++    ledger: Array.isArray(o.ledger) ? clone(o.ledger) : [],
++    messages: Array.isArray(o.messages) ? clone(o.messages) : [],
++  };
++}
++
++function shanghaiDate(now) {
++  const parts = new Intl.DateTimeFormat("en-CA", {
++    timeZone: "Asia/Shanghai",
++    year: "numeric",
++    month: "2-digit",
++    day: "2-digit",
++  }).formatToParts(new Date(now));
++  const get = (type) => parts.find((p) => p.type === type).value;
++  return `${get("year")}-${get("month")}-${get("day")}`;
++}
++
++function previousDate(dateText) {
++  const [y, m, d] = dateText.split("-").map(Number);
++  const date = new Date(Date.UTC(y, m - 1, d) - 24 * 3600 * 1000);
++  return date.toISOString().slice(0, 10);
++}
++
++function sanitizeTags(value) {
++  const list = asArray(value ?? [], "tags", 4);
++  const tags = list.map((tag) => text(tag, "tag", 1, 12).replace(/^#/, ""));
++  if (tags.some((tag) => tag.length < 1)) fail(400, "tag 不合法");
++  if (new Set(tags).size !== tags.length) fail(400, "tags 不能重复");
++  return tags;
++}
++
++function sanitizeMedia(value, kind) {
++  if (kind !== "IMAGE_TEXT") return [];
++  return asArray(value ?? [], "media", 8).map((item) => {
++    if (!isRecord(item)) fail(400, "media 不合法");
++    return {
++      palette: intIn(item.palette ?? 0, "media.palette", 0, 7),
++      label: text(item.label ?? "本机测试配图", "media.label", 0, 120),
++      testPlaceholder: true,
++    };
++  });
++}
++
++function sanitizeVideo(value, kind) {
++  if (kind !== "IMAGE_TEXT" || value == null) return null;
++  if (!isRecord(value)) fail(400, "video 不合法");
++  const duration = text(value.duration ?? "02:18", "video.duration", 5, 5);
++  if (!/^\d{2}:\d{2}$/.test(duration)) fail(400, "video.duration 不合法");
++  return {
++    title: text(value.title ?? "", "video.title", 0, 40),
++    duration,
++    testClipId: text(value.testClipId ?? "local-test-video", "video.testClipId", 1, 80),
++    isTestPlaceholder: true,
++  };
++}
++
++function validateProposedShape(proposed) {
++  if (!isRecord(proposed)) fail(400, "state 不合法");
++  if (proposed.schemaVersion !== SCHEMA_VERSION) fail(400, `schemaVersion 必须为 ${SCHEMA_VERSION}`);
++  for (const key of ["communities", "users", "posts", "bounties", "resources", "purchases", "reviews", "ledger", "messages"]) {
++    asArray(proposed[key], key, key === "posts" ? 5000 : 10000);
++  }
++  if (!isRecord(proposed.wallet)) fail(400, "wallet 不合法");
++}
++
++function seedInitialState(proposed, account, now) {
++  const caps = { communities: 20, users: 50, posts: 100, bounties: 50, resources: 50, purchases: 100, reviews: 100, ledger: 100, messages: 100 };
++  for (const [key, cap] of Object.entries(caps)) {
++    if (proposed[key].length > cap) fail(400, `初始状态 ${key} 超过上限 ${cap}`);
++  }
++  const communities = mapById(proposed.communities, "communities");
++  const users = mapById(proposed.users, "users");
++  const posts = mapById(proposed.posts, "posts");
++  const bounties = mapById(proposed.bounties, "bounties");
++  const resources = mapById(proposed.resources, "resources");
++  mapById(proposed.purchases, "purchases");
++  mapById(proposed.reviews, "reviews");
++  mapById(proposed.ledger, "ledger");
++  mapById(proposed.messages, "messages");
++
++  const joined = idSet(proposed.joinedCommunityIds, "joinedCommunityIds", 20);
++  const followed = idSet(proposed.followedUserIds, "followedUserIds", 50);
++  for (const id of joined) if (!communities.has(id)) fail(400, "joinedCommunityIds 引用了不存在的社区");
++  for (const id of followed) if (!users.has(id)) fail(400, "followedUserIds 引用了不存在的用户");
++
++  const shared = clone(proposed);
++  shared.schemaVersion = SCHEMA_VERSION;
++  shared.isTestData = true;
++  shared.nextSeq = Math.min(MAX_NEXT_SEQ, Math.max(4000, intIn(proposed.nextSeq ?? 4000, "nextSeq", 0, MAX_NEXT_SEQ)));
++
++  for (const community of shared.communities) {
++    text(community.name, "community.name", 1, 40);
++    text(community.slogan ?? "", "community.slogan", 0, 100);
++    text(community.description ?? "", "community.description", 0, 500);
++    intIn(community.memberCount ?? 0, "community.memberCount", 0, 1_000_000);
++    intIn(community.palette ?? 0, "community.palette", 0, 7);
++    asArray(community.tags ?? [], "community.tags", 10).forEach((tag) => text(tag, "community.tag", 0, 30));
++    community.isTestData = true;
++  }
++
++  let hasAccountProfile = false;
++  for (const user of shared.users) {
++    text(user.name, "user.name", 1, 40);
++    text(user.handle, "user.handle", 1, 50);
++    text(user.bio ?? "", "user.bio", 0, 300);
++    text(user.badge ?? "", "user.badge", 0, 40);
++    intIn(user.followers ?? 0, "user.followers", 0, 10_000_000);
++    intIn(user.following ?? 0, "user.following", 0, 10_000_000);
++    intIn(user.palette ?? 0, "user.palette", 0, 7);
++    if (user.id === account.id) {
++      hasAccountProfile = true;
++      user.name = account.displayName;
++      user.handle = account.handle;
++      user.bio = "瓜条社区用户";
++      user.badge = "社区成员";
++      user.followers = 0;
++      user.following = followed.size;
++      user.isTestData = false;
++    } else {
++      user.isTestData = true;
++    }
++  }
++  if (!hasAccountProfile) {
++    shared.users.push({
++      id: account.id, name: account.displayName, handle: account.handle,
++      bio: "瓜条社区用户", badge: "社区成员", followers: 0,
++      following: followed.size, palette: 2, isTestData: false,
++    });
++  }
++
++  const likedPosts = [];
++  const favPosts = [];
++  const likedComments = [];
++  const commentIds = new Set();
++  for (const post of shared.posts) {
++    if (post.isSeed !== true) fail(403, "初始播种的帖子必须全部为种子数据");
++    if (!POST_KINDS.has(post.kind)) fail(400, "post.kind 不合法");
++    if (!communities.has(post.communityId)) fail(400, "种子帖子引用了不存在的社区");
++    if (!users.has(post.authorId) && post.authorId !== account.id) fail(400, "种子帖子作者不存在");
++    text(post.authorName, "post.authorName", 1, 40);
++    text(post.title, "post.title", 1, 100);
++    text(post.content, "post.content", 1, 5000);
++    sanitizeTags(post.tags ?? []);
++    intIn(post.likes ?? 0, "post.likes", 0, 10_000_000);
++    intIn(post.favorites ?? 0, "post.favorites", 0, 10_000_000);
++    sanitizeMedia(post.media ?? [], post.kind);
++    sanitizeVideo(post.video ?? null, post.kind);
++    if (post.likedByMe) likedPosts.push(post.id);
++    if (post.favoritedByMe) favPosts.push(post.id);
++    post.likedByMe = false;
++    post.favoritedByMe = false;
++    post.isTestData = true;
++    for (const comment of asArray(post.comments ?? [], "comments", 50)) {
++      validId(comment.id, "comment.id");
++      if (commentIds.has(comment.id)) fail(400, "评论 id 重复");
++      commentIds.add(comment.id);
++      if (!users.has(comment.authorId) && comment.authorId !== account.id) fail(400, "种子评论作者不存在");
++      text(comment.authorName, "comment.authorName", 1, 40);
++      text(comment.content, "comment.content", 1, 1000);
++      intIn(comment.likes ?? 0, "comment.likes", 0, 10_000_000);
++      if (comment.likedByMe) likedComments.push(comment.id);
++      comment.likedByMe = false;
++      comment.isTestData = true;
++    }
++  }
++
++  for (const bounty of shared.bounties) {
++    if (bounty.isSeed !== true) fail(403, "初始播种的悬赏必须全部为种子数据");
++    if (!posts.has(bounty.postId)) fail(400, "种子悬赏引用了不存在的帖子");
++    if (!users.has(bounty.publisherId) && bounty.publisherId !== account.id) fail(400, "种子悬赏发布者不存在");
++    if (!BOUNTY_STATUSES.has(bounty.status)) fail(400, "bounty.status 不合法");
++    intIn(bounty.reward, "bounty.reward", 0, 10000);
++    text(bounty.title, "bounty.title", 1, 100);
++    text(bounty.description, "bounty.description", 1, 5000);
++    for (const submission of asArray(bounty.submissions ?? [], "submissions", 50)) {
++      validId(submission.id, "submission.id");
++      if (!SUBMISSION_STATUSES.has(submission.status)) fail(400, "submission.status 不合法");
++      text(submission.content, "submission.content", 1, 2000);
++      text(submission.evidence ?? "", "submission.evidence", 0, 1000);
++      submission.isSeed = true;
++    }
++  }
++
++  for (const resource of shared.resources) {
++    if (resource.isSeed !== true) fail(403, "初始播种的资源必须全部为种子数据");
++    if (!posts.has(resource.postId)) fail(400, "种子资源引用了不存在的帖子");
++    if (!users.has(resource.authorId) && resource.authorId !== account.id) fail(400, "种子资源作者不存在");
++    intIn(resource.price, "resource.price", 0, 999);
++    intIn(resource.salesCount ?? 0, "resource.salesCount", 0, 1_000_000);
++    intIn(resource.ratingSum ?? 0, "resource.ratingSum", 0, 5_000_000);
++    intIn(resource.ratingCount ?? 0, "resource.ratingCount", 0, 1_000_000);
++    text(resource.title, "resource.title", 1, 100);
++    text(resource.summary ?? "", "resource.summary", 0, 500);
++    text(resource.description ?? "", "resource.description", 0, 5000);
++    text(resource.deliveryContent ?? "", "resource.deliveryContent", 0, 5000);
++  }
++
++  for (const purchase of shared.purchases) {
++    if (!resources.has(purchase.resourceId)) fail(400, "种子购买记录引用了不存在的资源");
++    if (!users.has(purchase.buyerId) && purchase.buyerId !== account.id) fail(400, "种子购买者不存在");
++    intIn(purchase.pricePaid, "purchase.pricePaid", 0, 999);
++    text(purchase.orderNo ?? "", "purchase.orderNo", 0, 80);
++    purchase.testMode = true;
++  }
++  for (const review of shared.reviews) {
++    if (!resources.has(review.resourceId)) fail(400, "种子评价引用了不存在的资源");
++    if (!users.has(review.userId) && review.userId !== account.id) fail(400, "种子评价用户不存在");
++    intIn(review.rating, "review.rating", 1, 5);
++    text(review.content, "review.content", 1, 1000);
++    review.isSeed = true;
++  }
++
++  const wallet = proposed.wallet;
++  const overlay = {
++    likedPosts,
++    favPosts,
++    likedComments,
++    followedUserIds: [...followed],
++    joinedCommunityIds: [...joined],
++    wallet: {
++      balance: intIn(wallet.balance, "wallet.balance", 0, 1000),
++      frozen: intIn(wallet.frozen, "wallet.frozen", 0, 100),
++      lastRewardDate: wallet.lastRewardDate == null ? null : text(wallet.lastRewardDate, "wallet.lastRewardDate", 10, 10),
++      streak: intIn(wallet.streak ?? 0, "wallet.streak", 0, 365),
++    },
++    ledger: clone(proposed.ledger),
++    messages: clone(proposed.messages),
++  };
++  for (const entry of overlay.ledger) {
++    text(entry.title ?? "", "ledger.title", 0, 80);
++    text(entry.note ?? "", "ledger.note", 0, 500);
++    intIn(entry.amount, "ledger.amount", -10000, 10000);
++    intIn(entry.frozenDelta ?? 0, "ledger.frozenDelta", -10000, 10000);
++    entry.testMode = true;
++  }
++  for (const message of overlay.messages) {
++    if (!MESSAGE_TYPES.has(message.type)) fail(400, "message.type 不合法");
++    text(message.title, "message.title", 1, 80);
++    text(message.body, "message.body", 0, 500);
++    message.read = Boolean(message.read);
++    message.isTestData = true;
++  }
++
++  shared.followedUserIds = [];
++  shared.joinedCommunityIds = [];
++  shared.wallet = defaultOverlay().wallet;
++  shared.ledger = [];
++  shared.messages = [];
++  void now;
++  return { shared, overlay };
++}
++
++export function guardedTransition({ oldShared, oldOverlay, proposedState, account: rawAccount, now = Date.now() }) {
++  const account = accountInfo(rawAccount);
++  validateProposedShape(proposedState);
++  if (!Number.isFinite(now)) fail(400, "now 不合法");
++  if (oldShared == null) return seedInitialState(proposedState, account, now);
++  if (!isRecord(oldShared)) fail(500, "服务端共享状态损坏");
++
++  const proposed = proposedState;
++  const old = clone(oldShared);
++  const overlayOld = normalizeOverlay(oldOverlay);
++
++  const oldCommunities = mapById(asArray(old.communities ?? [], "old.communities"), "old.communities");
++  const oldUsers = mapById(asArray(old.users ?? [], "old.users"), "old.users");
++  const oldPosts = mapById(asArray(old.posts ?? [], "old.posts"), "old.posts");
++  const oldBounties = mapById(asArray(old.bounties ?? [], "old.bounties"), "old.bounties");
++  const oldResources = mapById(asArray(old.resources ?? [], "old.resources"), "old.resources");
++  const oldPurchases = mapById(asArray(old.purchases ?? [], "old.purchases"), "old.purchases");
++  const oldReviews = mapById(asArray(old.reviews ?? [], "old.reviews"), "old.reviews");
++
++  const allOldIds = new Set([
++    ...oldCommunities.keys(), ...oldUsers.keys(), ...oldPosts.keys(), ...oldBounties.keys(),
++    ...oldResources.keys(), ...oldPurchases.keys(), ...oldReviews.keys(),
++  ]);
++  for (const post of old.posts ?? []) for (const c of post.comments ?? []) allOldIds.add(c.id);
++  for (const bounty of old.bounties ?? []) for (const sub of bounty.submissions ?? []) allOldIds.add(sub.id);
++  for (const entry of overlayOld.ledger) allOldIds.add(entry.id);
++  for (const message of overlayOld.messages) allOldIds.add(message.id);
++  const assertFreshId = (id) => { if (allOldIds.has(id)) fail(400, `id 已被使用: ${id}`); };
++
++  const proposedCommunities = mapById(proposed.communities, "communities");
++  const proposedUsers = mapById(proposed.users, "users");
++  const proposedPosts = mapById(proposed.posts, "posts");
++  const proposedBounties = mapById(proposed.bounties, "bounties");
++  const proposedResources = mapById(proposed.resources, "resources");
++  const proposedPurchases = mapById(proposed.purchases, "purchases");
++  const proposedReviews = mapById(proposed.reviews, "reviews");
++
++  for (const id of proposedCommunities.keys()) {
++    if (!oldCommunities.has(id)) fail(403, "普通用户不能新建社区");
++  }
++  for (const id of proposedUsers.keys()) {
++    if (!oldUsers.has(id) && id !== account.id) fail(403, "不能新增假用户");
++  }
++
++  const joined = idSet(proposed.joinedCommunityIds, "joinedCommunityIds");
++  const followed = idSet(proposed.followedUserIds, "followedUserIds");
++  for (const id of joined) if (!oldCommunities.has(id)) fail(400, "joinedCommunityIds 引用了不存在的社区");
++  for (const id of followed) {
++    if (!oldUsers.has(id)) fail(400, "followedUserIds 引用了不存在的用户");
++    if (id === account.id) fail(400, "不能关注自己");
++  }
++  const oldJoined = new Set(overlayOld.joinedCommunityIds.filter((id) => oldCommunities.has(id)));
++  const oldFollowed = new Set(overlayOld.followedUserIds.filter((id) => oldUsers.has(id)));
++
++  // 新帖先校验，悬赏/资源再与新帖对应。
++  // 客户端有合并同步窗口：发帖后立刻自赞/收藏/自评论会合并成一次 PUT。
++  // 允许这种合并，但计数一律由服务端按 likedByMe/favoritedByMe 计算（0/1），
++  // 忽略客户端上报的 likes/favorites；自带评论仍须逐条校验作者为当前账号。
++  const newPosts = new Map();
++  let newCommentCount = 0;
++  for (const post of proposed.posts) {
++    if (oldPosts.has(post.id)) continue;
++    assertFreshId(post.id);
++    if (post.authorId !== account.id) fail(403, "新帖作者必须是当前账号");
++    if (text(post.authorName, "post.authorName", 1, 40) !== account.displayName) fail(403, "新帖作者名与账号不符");
++    if (!POST_KINDS.has(post.kind)) fail(400, "post.kind 不合法");
++    if (!oldCommunities.has(post.communityId)) fail(400, "新帖社区不存在");
++    if (post.isSeed !== false) fail(403, "新帖不能标记为种子数据");
++    const ownComments = asArray(post.comments ?? [], "comments", 20).map((comment) => {
++      if (!isRecord(comment)) fail(400, "comment 不合法");
++      validId(comment.id, "comment.id");
++      assertFreshId(comment.id);
++      if (proposedPosts.has(comment.id)) fail(400, "评论 id 与帖子 id 重复");
++      if (comment.authorId !== account.id) fail(403, "新帖自带评论作者必须是当前账号");
++      if (text(comment.authorName, "comment.authorName", 1, 40) !== account.displayName) {
++        fail(403, "新帖自带评论作者名与账号不符");
++      }
++      return {
++        id: comment.id,
++        authorId: account.id,
++        authorName: account.displayName,
++        content: text(comment.content, "comment.content", 2, 300),
++        createdAt: now,
++        likes: comment.likedByMe ? 1 : 0,
++        likedByMe: false,
++        replyToAuthor: optionalText(comment.replyToAuthor, "comment.replyToAuthor", 40),
++        parentId: comment.parentId == null ? null : validId(comment.parentId, "comment.parentId"),
++        isTestData: true,
++      };
++    });
++    if (new Set(ownComments.map((c) => c.id)).size !== ownComments.length) fail(400, "评论 id 重复");
++    newCommentCount += ownComments.length;
++    newPosts.set(post.id, {
++      id: post.id,
++      kind: post.kind,
++      communityId: post.communityId,
++      authorId: account.id,
++      authorName: account.displayName,
++      title: text(post.title, "post.title", 4, 60),
++      content: text(post.content, "post.content", 10, 3000),
++      tags: sanitizeTags(post.tags ?? []),
++      createdAt: now,
++      media: sanitizeMedia(post.media ?? [], post.kind),
++      video: sanitizeVideo(post.video ?? null, post.kind),
++      likes: post.likedByMe ? 1 : 0,
++      likedByMe: false,
++      favorites: post.favoritedByMe ? 1 : 0,
++      favoritedByMe: false,
++      comments: ownComments,
++      refId: post.refId == null ? null : validId(post.refId, "post.refId"),
++      isSeed: false,
++      isTestData: true,
++    });
++  }
++  if (newPosts.size > 20) fail(400, "单次上传新帖过多");
++
++  const allPostIds = new Set([...oldPosts.keys(), ...newPosts.keys()]);
++  const liked = new Set();
++  const fav = new Set();
++  const likedComments = new Set();
++  const proposedCommentIds = new Set();
++  for (const post of proposed.posts) {
++    if (!allPostIds.has(post.id)) fail(400, "帖子引用不合法");
++    if (post.likedByMe) liked.add(post.id);
++    if (post.favoritedByMe) fav.add(post.id);
++    for (const comment of asArray(post.comments ?? [], "comments", 1000)) {
++      if (!isRecord(comment)) fail(400, "comment 不合法");
++      validId(comment.id, "comment.id");
++      if (proposedCommentIds.has(comment.id)) fail(400, "评论 id 重复");
++      proposedCommentIds.add(comment.id);
++      if (comment.likedByMe) likedComments.add(comment.id);
++    }
++  }
++  // liked/fav 可包含新帖 id（发帖后立刻自赞/收藏被合并同步）：
++  // 新帖计数已在上面按 0/1 计算，overlay 保留该 id，shared 中标记清零。
++  const oldLiked = new Set(overlayOld.likedPosts.filter((id) => oldPosts.has(id)));
++  const oldFav = new Set(overlayOld.favPosts.filter((id) => oldPosts.has(id)));
++  const oldCommentIds = new Set();
++  for (const post of old.posts) for (const comment of post.comments ?? []) oldCommentIds.add(comment.id);
++  const oldLikedComments = new Set(overlayOld.likedComments.filter((id) => oldCommentIds.has(id)));
++  // likedComments 可包含本次新增评论的 id（评论后立刻自赞被合并同步）：
++  // 新增评论的 likes 在合并时按 0/1 计算；伪造评论会在下面逐条校验时被拒。
++
++  // 既有帖子：核心字段保留旧值，只合并本人新评论与点赞/收藏增量。
++  const mergedPosts = [];
++  for (const oldPost of old.posts) {
++    const post = clone(oldPost);
++    const proposedPost = proposedPosts.get(oldPost.id);
++    const oldComments = mapById(asArray(oldPost.comments ?? [], "old.comments"), "old.comments");
++    const comments = (oldPost.comments ?? []).map((comment) => {
++      const kept = clone(comment);
++      const delta = (likedComments.has(comment.id) ? 1 : 0) - (oldLikedComments.has(comment.id) ? 1 : 0);
++      kept.likes = Math.max(0, (Number.isInteger(comment.likes) ? comment.likes : 0) + delta);
++      kept.likedByMe = false;
++      return kept;
++    });
++    if (proposedPost) {
++      for (const comment of asArray(proposedPost.comments ?? [], "comments", 1000)) {
++        if (oldComments.has(comment.id)) continue;
++        assertFreshId(comment.id);
++        if (comment.authorId !== account.id) fail(403, "新评论作者必须是当前账号");
++        if (text(comment.authorName, "comment.authorName", 1, 40) !== account.displayName) fail(403, "新评论作者名与账号不符");
++        comments.push({
++          id: comment.id,
++          authorId: account.id,
++          authorName: account.displayName,
++          content: text(comment.content, "comment.content", 2, 300),
++          createdAt: now,
++          // 评论后立刻自赞被合并同步时 likes=1；忽略客户端上报计数。
++          likes: comment.likedByMe ? 1 : 0,
++          likedByMe: false,
++          replyToAuthor: optionalText(comment.replyToAuthor, "comment.replyToAuthor", 40),
++          parentId: comment.parentId == null ? null : validId(comment.parentId, "comment.parentId"),
++          isTestData: true,
++        });
++        newCommentCount += 1;
++      }
++    }
++    post.comments = comments;
++    post.likes = Math.max(0, (Number.isInteger(oldPost.likes) ? oldPost.likes : 0) + (liked.has(post.id) ? 1 : 0) - (oldLiked.has(post.id) ? 1 : 0));
++    post.favorites = Math.max(0, (Number.isInteger(oldPost.favorites) ? oldPost.favorites : 0) + (fav.has(post.id) ? 1 : 0) - (oldFav.has(post.id) ? 1 : 0));
++    post.likedByMe = false;
++    post.favoritedByMe = false;
++    mergedPosts.push(post);
++  }
++  if (newCommentCount > 50) fail(400, "单次上传新评论过多");
++  // 客户端把新帖放在列表前面；保持其相对顺序，但既有帖子顺序以服务端为准。
++  const mergedPostList = [...newPosts.values(), ...mergedPosts];
++
++  const ledgerEvents = []; // {type, amount, frozenDelta, relatedId?, orderNo?}
++
++  // 新悬赏 / 新资源必须与本人新帖一一对应。
++  const newBounties = new Map();
++  for (const bounty of proposed.bounties) {
++    if (oldBounties.has(bounty.id)) continue;
++    assertFreshId(bounty.id);
++    const post = newPosts.get(bounty.postId);
++    if (!post || post.kind !== "BOUNTY" || post.refId !== bounty.id) fail(403, "新悬赏必须与本人新悬赏帖对应");
++    if (bounty.publisherId !== account.id) fail(403, "新悬赏发布者必须是当前账号");
++    if (text(bounty.publisherName, "bounty.publisherName", 1, 40) !== account.displayName) fail(403, "新悬赏发布者名与账号不符");
++    if (bounty.isSeed !== false || bounty.status !== "OPEN") fail(400, "新悬赏状态不合法");
++    if (asArray(bounty.submissions ?? [], "submissions").length !== 0) fail(400, "新悬赏不能自带投稿");
++    const reward = intIn(bounty.reward, "bounty.reward", 10, 10000);
++    const created = {
++      id: bounty.id,
++      postId: post.id,
++      publisherId: account.id,
++      publisherName: account.displayName,
++      communityId: post.communityId,
++      title: post.title,
++      description: post.content,
++      reward,
++      status: "OPEN",
++      createdAt: now,
++      adoptedSubmissionId: null,
++      withdrawnAt: null,
++      submissions: [],
++      isSeed: false,
++    };
++    if (bounty.communityId !== post.communityId || bounty.title !== post.title || bounty.description !== post.content) {
++      fail(400, "新悬赏内容必须与对应帖子一致");
++    }
++    newBounties.set(bounty.id, created);
++    ledgerEvents.push({ type: "BOUNTY_FREEZE", amount: -reward, frozenDelta: reward, relatedId: bounty.id });
++  }
++
++  const newResources = new Map();
++  for (const resource of proposed.resources) {
++    if (oldResources.has(resource.id)) continue;
++    assertFreshId(resource.id);
++    const post = newPosts.get(resource.postId);
++    if (!post || post.kind !== "RESOURCE" || post.refId !== resource.id) fail(403, "新资源必须与本人新资源帖对应");
++    if (resource.authorId !== account.id) fail(403, "新资源作者必须是当前账号");
++    if (text(resource.authorName, "resource.authorName", 1, 40) !== account.displayName) fail(403, "新资源作者名与账号不符");
++    if (resource.isSeed !== false) fail(400, "新资源不能标记为种子数据");
++    if (!RESOURCE_CATEGORIES.has(resource.category)) fail(400, "resource.category 不合法");
++    if ((resource.salesCount ?? 0) !== 0 || (resource.ratingSum ?? 0) !== 0 || (resource.ratingCount ?? 0) !== 0) {
++      fail(400, "新资源销量/评分必须为 0");
++    }
++    const highlights = asArray(resource.previewHighlights ?? [], "previewHighlights", 6)
++      .map((item) => text(item, "previewHighlight", 1, 200));
++    if (highlights.length < 1) fail(400, "新资源必须有预览要点");
++    const created = {
++      id: resource.id,
++      postId: post.id,
++      authorId: account.id,
++      authorName: account.displayName,
++      communityId: post.communityId,
++      title: post.title,
++      category: resource.category,
++      price: intIn(resource.price, "resource.price", 0, 999),
++      summary: text(resource.summary, "resource.summary", 1, 120),
++      description: post.content,
++      previewHighlights: highlights,
++      deliveryNote: text(resource.deliveryNote ?? "完整交付内容 + 使用说明（测试占位交付）", "resource.deliveryNote", 0, 200),
++      deliveryContent: text(resource.deliveryContent, "resource.deliveryContent", 4, 3000),
++      version: text(resource.version ?? "v1.0", "resource.version", 1, 20),
++      fileSize: text(resource.fileSize ?? "测试占位", "resource.fileSize", 0, 40),
++      palette: intIn(resource.palette ?? 0, "resource.palette", 0, 7),
++      coverLabel: text(resource.coverLabel ?? resource.category, "resource.coverLabel", 0, 40),
++      salesCount: 0,
++      ratingSum: 0,
++      ratingCount: 0,
++      createdAt: now,
++      isSeed: false,
++    };
++    if (resource.communityId !== post.communityId || resource.title !== post.title || resource.description !== post.content) {
++      fail(400, "新资源内容必须与对应帖子一致");
++    }
++    newResources.set(resource.id, created);
++  }
++  for (const post of newPosts.values()) {
++    if (post.kind === "BOUNTY" && !newBounties.has(post.refId)) fail(400, "悬赏帖缺少对应悬赏");
++    if (post.kind === "RESOURCE" && !newResources.has(post.refId)) fail(400, "资源帖缺少对应资源");
++    if (post.kind !== "BOUNTY" && post.kind !== "RESOURCE" && post.refId != null) fail(400, "普通帖不能带 refId");
++  }
++
++  // 购买 / 评价：既有保留旧值，新增严格校验。
++  const allResources = new Map([...oldResources, ...newResources]);
++  const newPurchases = [];
++  const purchaseKeys = new Set([...oldPurchases.values()].map((p) => `${p.buyerId}\n${p.resourceId}`));
++  for (const purchase of proposed.purchases) {
++    if (oldPurchases.has(purchase.id)) continue;
++    assertFreshId(purchase.id);
++    const resource = allResources.get(purchase.resourceId);
++    if (!resource) fail(400, "购买的资源不存在");
++    if (purchase.buyerId !== account.id) fail(403, "新购买记录买家必须是当前账号");
++    if (resource.authorId === account.id) fail(403, "不能购买自己的资源");
++    const key = `${account.id}\n${resource.id}`;
++    if (purchaseKeys.has(key)) fail(400, "不能重复购买同一资源");
++    purchaseKeys.add(key);
++    if (purchase.pricePaid !== resource.price) fail(400, "购买价格与资源价格不符");
++    const created = {
++      id: purchase.id,
++      resourceId: resource.id,
++      buyerId: account.id,
++      orderNo: text(purchase.orderNo, "purchase.orderNo", 1, 80),
++      pricePaid: resource.price,
++      purchasedAt: now,
++      deliveryToken: text(purchase.deliveryToken ?? "", "purchase.deliveryToken", 0, 80),
++      testMode: true,
++    };
++    newPurchases.push(created);
++    ledgerEvents.push({ type: "RESOURCE_BUY", amount: -resource.price, frozenDelta: 0, relatedId: resource.id, orderNo: created.orderNo });
++  }
++  if (newPurchases.length > 20) fail(400, "单次上传新购买过多");
++
++  const newReviews = [];
++  const reviewKeys = new Set([...oldReviews.values()].map((r) => `${r.userId}\n${r.resourceId}`));
++  for (const review of proposed.reviews) {
++    if (oldReviews.has(review.id)) continue;
++    assertFreshId(review.id);
++    const resource = allResources.get(review.resourceId);
++    if (!resource) fail(400, "评价的资源不存在");
++    if (review.userId !== account.id) fail(403, "新评价用户必须是当前账号");
++    if (text(review.userName, "review.userName", 1, 40) !== account.displayName) fail(403, "新评价用户名与账号不符");
++    if (!purchaseKeys.has(`${account.id}\n${resource.id}`)) fail(403, "未购买不能评价");
++    const key = `${account.id}\n${resource.id}`;
++    if (reviewKeys.has(key)) fail(400, "不能重复评价同一资源");
++    reviewKeys.add(key);
++    newReviews.push({
++      id: review.id,
++      resourceId: resource.id,
++      userId: account.id,
++      userName: account.displayName,
++      rating: intIn(review.rating, "review.rating", 1, 5),
++      content: text(review.content, "review.content", 2, 500),
++      createdAt: now,
++      isSeed: false,
++    });
++  }
++  if (newReviews.length > 20) fail(400, "单次上传新评价过多");
++
++  const mergedResources = (old.resources ?? []).map((resource) => {
++    const kept = clone(resource);
++    kept.salesCount = (Number.isInteger(resource.salesCount) ? resource.salesCount : 0)
++      + newPurchases.filter((p) => p.resourceId === resource.id).length;
++    const reviews = newReviews.filter((r) => r.resourceId === resource.id);
++    kept.ratingSum = (Number.isInteger(resource.ratingSum) ? resource.ratingSum : 0)
++      + reviews.reduce((sum, r) => sum + r.rating, 0);
++    kept.ratingCount = (Number.isInteger(resource.ratingCount) ? resource.ratingCount : 0) + reviews.length;
++    return kept;
++  });
++  const mergedResourceList = [...newResources.values(), ...mergedResources];
++
++  // 既有悬赏：投稿新增与发布者状态转换。
++  const mergedBounties = [];
++  let newSubmissionCount = 0;
++  for (const oldBounty of old.bounties ?? []) {
++    const bounty = clone(oldBounty);
++    const proposedBounty = proposedBounties.get(oldBounty.id);
++    const oldSubmissions = mapById(asArray(oldBounty.submissions ?? [], "old.submissions"), "old.submissions");
++    const submissions = (oldBounty.submissions ?? []).map((s) => clone(s));
++    const byId = new Map(submissions.map((s) => [s.id, s]));
++
++    if (proposedBounty) {
++      for (const submission of asArray(proposedBounty.submissions ?? [], "submissions", 1000)) {
++        if (!isRecord(submission)) fail(400, "submission 不合法");
++        validId(submission.id, "submission.id");
++        if (oldSubmissions.has(submission.id)) continue;
++        assertFreshId(submission.id);
++        if (oldBounty.status !== "OPEN") fail(400, "悬赏已结束，不能投稿");
++        if (oldBounty.publisherId === account.id) fail(403, "不能给自己的悬赏投稿");
++        if (submission.authorId !== account.id) fail(403, "新投稿作者必须是当前账号");
++        if (text(submission.authorName, "submission.authorName", 1, 40) !== account.displayName) fail(403, "新投稿作者名与账号不符");
++        if (submission.status !== "SUBMITTED") fail(400, "新投稿状态必须是 SUBMITTED");
++        if ([...byId.values()].some((s) => s.authorId === account.id && s.status === "SUBMITTED")) {
++          fail(400, "已有一份待处理投稿");
++        }
++        const created = {
++          id: submission.id,
++          bountyId: oldBounty.id,
++          authorId: account.id,
++          authorName: account.displayName,
++          content: text(submission.content, "submission.content", 10, 1000),
++          evidence: text(submission.evidence, "submission.evidence", 2, 300),
++          createdAt: now,
++          updatedAt: now,
++          status: "SUBMITTED",
++          isSeed: false,
++        };
++        submissions.push(created);
++        byId.set(created.id, created);
++        newSubmissionCount += 1;
++      }
++
++      const proposedStatus = proposedBounty.status;
++      if (proposedStatus !== oldBounty.status) {
++        if (oldBounty.publisherId !== account.id) fail(403, "只有悬赏发布者可以改变悬赏状态");
++        if (oldBounty.status !== "OPEN") fail(400, "悬赏状态转换不合法");
++        if (proposedStatus === "ADOPTED") {
++          const adoptedId = proposedBounty.adoptedSubmissionId;
++          const adopted = byId.get(adoptedId);
++          if (!adopted || !oldSubmissions.has(adoptedId) || oldSubmissions.get(adoptedId).status !== "SUBMITTED") {
++            fail(400, "采纳的投稿不合法");
++          }
++          for (const submission of submissions) {
++            if (submission.id === adoptedId) {
++              submission.status = "ADOPTED";
++              submission.updatedAt = now;
++            } else if (submission.status === "SUBMITTED") {
++              submission.status = "NOT_SELECTED";
++              submission.updatedAt = now;
++            }
++          }
++          bounty.status = "ADOPTED";
++          bounty.adoptedSubmissionId = adoptedId;
++          bounty.withdrawnAt = null;
++          ledgerEvents.push({ type: "BOUNTY_ADOPT", amount: 0, frozenDelta: -oldBounty.reward, relatedId: oldBounty.id });
++        } else if (proposedStatus === "WITHDRAWN") {
++          for (const submission of submissions) {
++            if (submission.status === "SUBMITTED") {
++              submission.status = "NOT_SELECTED";
++              submission.updatedAt = now;
++            }
++          }
++          bounty.status = "WITHDRAWN";
++          bounty.adoptedSubmissionId = null;
++          bounty.withdrawnAt = now;
++          ledgerEvents.push({ type: "BOUNTY_REFUND", amount: oldBounty.reward, frozenDelta: -oldBounty.reward, relatedId: oldBounty.id });
++        } else {
++          fail(400, "悬赏状态转换不合法");
++        }
++      } else if (oldBounty.publisherId === account.id && oldBounty.status === "OPEN") {
++        // 退回投稿：状态不变，SUBMITTED -> RETURNED。
++        for (const submission of asArray(proposedBounty.submissions ?? [], "submissions", 1000)) {
++          const kept = byId.get(submission.id);
++          if (kept && oldSubmissions.has(submission.id)
++            && oldSubmissions.get(submission.id).status === "SUBMITTED"
++            && submission.status === "RETURNED") {
++            kept.status = "RETURNED";
++            kept.updatedAt = now;
++          }
++        }
++      }
++    }
++    bounty.submissions = submissions;
++    mergedBounties.push(bounty);
++  }
++  if (newSubmissionCount > 20) fail(400, "单次上传新投稿过多");
++  const mergedBountyList = [...newBounties.values(), ...mergedBounties];
++
++  // 社区 / 用户计数器由 joined / followed 增量计算，核心字段保留旧值。
++  const mergedCommunities = (old.communities ?? []).map((community) => {
++    const kept = clone(community);
++    const delta = (joined.has(community.id) ? 1 : 0) - (oldJoined.has(community.id) ? 1 : 0);
++    kept.memberCount = Math.max(0, (Number.isInteger(community.memberCount) ? community.memberCount : 0) + delta);
++    return kept;
++  });
++
++  const mergedUsers = (old.users ?? []).map((user) => {
++    const kept = clone(user);
++    const followerDelta = (followed.has(user.id) ? 1 : 0) - (oldFollowed.has(user.id) ? 1 : 0);
++    kept.followers = Math.max(0, (Number.isInteger(user.followers) ? user.followers : 0) + followerDelta);
++    if (user.id === account.id) {
++      const followingDelta = followed.size - oldFollowed.size;
++      kept.following = Math.max(0, (Number.isInteger(user.following) ? user.following : 0) + followingDelta);
++    }
++    return kept;
++  });
++  if (!oldUsers.has(account.id)) {
++    const proposedSelf = proposedUsers.get(account.id);
++    mergedUsers.push({
++      id: account.id,
++      name: account.displayName,
++      handle: account.handle,
++      bio: "瓜条社区用户",
++      badge: "社区成员",
++      followers: 0,
++      following: followed.size,
++      palette: proposedSelf ? intIn(proposedSelf.palette ?? 2, "user.palette", 0, 7) : 2,
++      isTestData: false,
++    });
++  }
++
++  // 钱包 / 账本：既有账本保留，新增账本必须逐笔对应真实事件。
++  const oldLedger = mapById(overlayOld.ledger, "old.ledger");
++  const proposedLedger = mapById(proposed.ledger, "ledger");
++  const newLedger = [];
++  for (const entry of proposed.ledger) {
++    if (oldLedger.has(entry.id)) continue;
++    assertFreshId(entry.id);
++    newLedger.push({
++      id: entry.id,
++      type: text(entry.type, "ledger.type", 1, 40),
++      title: text(entry.title ?? "", "ledger.title", 0, 80),
++      note: text(entry.note ?? "", "ledger.note", 0, 500),
++      amount: intIn(entry.amount, "ledger.amount", -MAX_WALLET, MAX_WALLET),
++      frozenDelta: intIn(entry.frozenDelta ?? 0, "ledger.frozenDelta", -MAX_WALLET, MAX_WALLET),
++      balanceAfter: intIn(entry.balanceAfter ?? 0, "ledger.balanceAfter", 0, MAX_WALLET),
++      frozenAfter: intIn(entry.frozenAfter ?? 0, "ledger.frozenAfter", 0, MAX_WALLET),
++      createdAt: now,
++      relatedId: entry.relatedId == null ? null : validId(entry.relatedId, "ledger.relatedId"),
++      orderNo: entry.orderNo == null ? null : text(entry.orderNo, "ledger.orderNo", 1, 80),
++      testMode: true,
++    });
++  }
++  if (newLedger.length > 50) fail(400, "单次上传新账本过多");
++  void proposedLedger;
++
++  const unusedLedger = [...newLedger];
++  for (const event of ledgerEvents) {
++    const index = unusedLedger.findIndex((entry) => entry.type === event.type
++      && entry.amount === event.amount
++      && entry.frozenDelta === event.frozenDelta
++      && (event.relatedId == null || entry.relatedId === event.relatedId)
++      && (event.orderNo == null || entry.orderNo === event.orderNo));
++    if (index < 0) fail(400, `钱包变化缺少对应账本：${event.type}`);
++    unusedLedger.splice(index, 1);
++  }
++
++  let activityReward = null;
++  let rechargeCount = 0;
++  for (const entry of unusedLedger) {
++    if (entry.type === "ACTIVITY_REWARD") {
++      if (activityReward) fail(400, "每日奖励只能领取一次");
++      if (entry.amount !== 20 || entry.frozenDelta !== 0) fail(400, "每日奖励账本不合法");
++      activityReward = entry;
++    } else if (entry.type === "RECHARGE") {
++      if (!RECHARGE_AMOUNTS.has(entry.amount) || entry.frozenDelta !== 0) fail(400, "充值账本不合法");
++      rechargeCount += 1;
++      if (rechargeCount > 10) fail(400, "单次上传充值过多");
++    } else {
++      fail(403, `不允许的账本类型：${entry.type}`);
++    }
++  }
++
++  const proposedWallet = proposed.wallet;
++  const newBalance = intIn(proposedWallet.balance, "wallet.balance", 0, MAX_WALLET);
++  const newFrozen = intIn(proposedWallet.frozen, "wallet.frozen", 0, MAX_WALLET);
++  const amountSum = newLedger.reduce((sum, entry) => sum + entry.amount, 0);
++  const frozenSum = newLedger.reduce((sum, entry) => sum + entry.frozenDelta, 0);
++  if (newBalance !== overlayOld.wallet.balance + amountSum
++    || newFrozen !== overlayOld.wallet.frozen + frozenSum) {
++    fail(403, "钱包余额变化与账本不一致");
++  }
++
++  const today = shanghaiDate(now);
++  let wallet;
++  if (activityReward) {
++    if (overlayOld.wallet.lastRewardDate === today) fail(400, "今日活跃奖励已领取");
++    if (proposedWallet.lastRewardDate !== today) fail(400, "每日奖励日期与服务端日期不一致");
++    const streak = overlayOld.wallet.lastRewardDate === previousDate(today)
++      ? overlayOld.wallet.streak + 1
++      : 1;
++    if (proposedWallet.streak !== streak) fail(400, "连续活跃天数不合法");
++    wallet = { balance: newBalance, frozen: newFrozen, lastRewardDate: today, streak };
++  } else {
++    if ((proposedWallet.lastRewardDate ?? null) !== overlayOld.wallet.lastRewardDate
++      || (proposedWallet.streak ?? 0) !== overlayOld.wallet.streak) {
++      fail(403, "无每日奖励账本时不能修改奖励日期/连续天数");
++    }
++    wallet = {
++      balance: newBalance,
++      frozen: newFrozen,
++      lastRewardDate: overlayOld.wallet.lastRewardDate,
++      streak: overlayOld.wallet.streak,
++    };
++  }
++
++  // 消息：既有只能标记已读，新增限长限量。
++  const oldMessages = mapById(overlayOld.messages, "old.messages");
++  const proposedMessages = mapById(proposed.messages, "messages");
++  const messages = overlayOld.messages.map((message) => {
++    const kept = clone(message);
++    const proposedMessage = proposedMessages.get(message.id);
++    if (proposedMessage && proposedMessage.read === true) kept.read = true;
++    return kept;
++  });
++  const newMessages = [];
++  for (const message of proposed.messages) {
++    if (oldMessages.has(message.id)) continue;
++    assertFreshId(message.id);
++    if (!MESSAGE_TYPES.has(message.type)) fail(400, "message.type 不合法");
++    if (message.targetType != null && !TARGET_TYPES.has(message.targetType)) fail(400, "message.targetType 不合法");
++    newMessages.push({
++      id: message.id,
++      type: message.type,
++      title: text(message.title, "message.title", 1, 80),
++      body: text(message.body, "message.body", 0, 500),
++      createdAt: now,
++      read: Boolean(message.read),
++      targetType: message.targetType ?? null,
++      targetId: message.targetId == null ? null : validId(message.targetId, "message.targetId"),
++      isTestData: true,
++    });
++  }
++  if (newMessages.length > 20) fail(400, "单次上传新消息过多");
++  messages.unshift(...newMessages);
++  messages.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
++
++  const proposedNextSeq = intIn(proposed.nextSeq ?? 0, "nextSeq", 0, MAX_NEXT_SEQ);
++  const oldNextSeq = Number.isInteger(old.nextSeq) ? old.nextSeq : 0;
++
++  const shared = {
++    ...old,
++    schemaVersion: SCHEMA_VERSION,
++    communities: mergedCommunities,
++    users: mergedUsers,
++    posts: mergedPostList,
++    bounties: mergedBountyList,
++    resources: mergedResourceList,
++    purchases: [...newPurchases, ...(old.purchases ?? []).map((p) => clone(p))],
++    reviews: [...newReviews, ...(old.reviews ?? []).map((r) => clone(r))],
++    wallet: defaultOverlay().wallet,
++    ledger: [],
++    messages: [],
++    followedUserIds: [],
++    joinedCommunityIds: [],
++    nextSeq: Math.min(MAX_NEXT_SEQ, Math.max(oldNextSeq, proposedNextSeq)),
++    isTestData: true,
++  };
++
++  const overlay = {
++    likedPosts: [...liked],
++    favPosts: [...fav],
++    likedComments: [...likedComments],
++    followedUserIds: [...followed],
++    joinedCommunityIds: [...joined],
++    wallet,
++    ledger: [...newLedger, ...overlayOld.ledger.map((entry) => clone(entry))],
++    messages,
++  };
++
++  return { shared, overlay };
++}
+diff --git a/server/stateGuard.test.js b/server/stateGuard.test.js
+new file mode 100644
+index 0000000..1a8937d
+--- /dev/null
++++ b/server/stateGuard.test.js
+@@ -0,0 +1,347 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { guardedTransition } from "./stateGuard.js";
++
++const NOW = Date.UTC(2026, 11, 20, 4, 0, 0); // Asia/Shanghai 2026-12-20 12:00
++const account = { id: "u_me1", username: "me1", display_name: "我" };
++
++function baseShared() {
++  return {
++    schemaVersion: 4,
++    communities: [{ id: "c_gossip", name: "吃瓜", slogan: "", description: "", memberCount: 10, palette: 0, iconKey: "tablet", tags: [], isTestData: true }],
++    users: [
++      { id: "u_me1", name: "我", handle: "@me1", bio: "瓜条社区用户", badge: "社区成员", followers: 1, following: 0, palette: 2, isTestData: false },
++      { id: "u_other", name: "别人", handle: "@other", bio: "", badge: "", followers: 5, following: 1, palette: 1, isTestData: true },
++    ],
++    posts: [{
++      id: "p_1", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_other", authorName: "别人",
++      title: "别人的帖子标题", content: "别人的帖子正文内容足够长", tags: [], createdAt: NOW - 1000,
++      media: [], video: null, likes: 3, likedByMe: false, favorites: 2, favoritedByMe: false,
++      comments: [{ id: "c_1", authorId: "u_other", authorName: "别人", content: "原评论", createdAt: NOW - 500, likes: 1, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true }],
++      refId: null, isSeed: false, isTestData: true,
++    }],
++    bounties: [],
++    resources: [],
++    purchases: [],
++    reviews: [],
++    wallet: { balance: 0, frozen: 0, lastRewardDate: null, streak: 0 },
++    ledger: [],
++    messages: [],
++    followedUserIds: [],
++    joinedCommunityIds: [],
++    nextSeq: 4000,
++    isTestData: true,
++  };
++}
++
++function baseOverlay() {
++  return {
++    likedPosts: [], favPosts: [], likedComments: [], followedUserIds: [], joinedCommunityIds: ["c_gossip"],
++    wallet: { balance: 100, frozen: 0, lastRewardDate: "2026-12-19", streak: 2 },
++    ledger: [], messages: [],
++  };
++}
++
++function proposedFrom(shared, overlay) {
++  const state = structuredClone(shared);
++  state.wallet = structuredClone(overlay.wallet);
++  state.ledger = structuredClone(overlay.ledger);
++  state.messages = structuredClone(overlay.messages);
++  state.followedUserIds = [...overlay.followedUserIds];
++  state.joinedCommunityIds = [...overlay.joinedCommunityIds];
++  return state;
++}
++
++function run(proposed, shared = baseShared(), overlay = baseOverlay()) {
++  return guardedTransition({ oldShared: shared, oldOverlay: overlay, proposedState: proposed, account, now: NOW });
++}
++
++test("篡改他人帖子核心字段会被忽略", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts[0].title = "被篡改的标题";
++  proposed.posts[0].content = "被篡改的正文内容啊啊啊";
++  proposed.posts[0].likes = 9999;
++  proposed.posts[0].comments[0].content = "被篡改的评论";
++  const { shared: out } = run(proposed, shared);
++  assert.equal(out.posts[0].title, "别人的帖子标题");
++  assert.equal(out.posts[0].likes, 3);
++  assert.equal(out.posts[0].comments[0].content, "原评论");
++});
++
++test("删除全站帖子不能生效", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts = [];
++  proposed.users = [];
++  proposed.communities = [];
++  const { shared: out } = run(proposed, shared);
++  assert.equal(out.posts.length, 1);
++  assert.equal(out.users.length, 2);
++  assert.equal(out.communities.length, 1);
++});
++
++test("伪造作者新帖被拒绝", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts.unshift({
++    id: "p_new", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_other", authorName: "别人",
++    title: "伪造的新帖子", content: "伪造的新帖子正文足够长", tags: [], createdAt: NOW,
++    media: [], video: null, likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++    comments: [], refId: null, isSeed: false, isTestData: true,
++  });
++  assert.throws(() => run(proposed, shared), (e) => e.status === 403);
++});
++
++test("本人发帖和评论合法，createdAt 由服务端覆盖", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts.unshift({
++    id: "p_new", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_me1", authorName: "我",
++    title: "我的新帖子", content: "我的新帖子正文足够长", tags: ["测试"], createdAt: 1,
++    media: [{ palette: 1, label: "封面", testPlaceholder: true }], video: null,
++    likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++    comments: [], refId: null, isSeed: false, isTestData: true,
++  });
++  proposed.posts[1].comments.push({
++    id: "c_new", authorId: "u_me1", authorName: "我", content: "我的评论", createdAt: 1,
++    likes: 0, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true,
++  });
++  const { shared: out } = run(proposed, shared);
++  assert.equal(out.posts[0].id, "p_new");
++  assert.equal(out.posts[0].createdAt, NOW);
++  assert.equal(out.posts[1].comments.at(-1).content, "我的评论");
++  assert.equal(out.posts[1].comments.at(-1).createdAt, NOW);
++});
++
++test("改钱包余额但没有对应 ledger 被拒绝", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.wallet.balance = 100000;
++  assert.throws(() => run(proposed, shared), (e) => e.status === 403);
++});
++
++test("点赞计数按 overlay 增量调整，篡改计数无效", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts[0].likedByMe = true;
++  proposed.posts[0].favoritedByMe = true;
++  proposed.posts[0].likes = 9999;
++  proposed.posts[0].favorites = 9999;
++  proposed.posts[0].comments[0].likedByMe = true;
++  proposed.posts[0].comments[0].likes = 9999;
++  const { shared: out, overlay } = run(proposed, shared);
++  assert.equal(out.posts[0].likes, 4);
++  assert.equal(out.posts[0].favorites, 3);
++  assert.equal(out.posts[0].comments[0].likes, 2);
++  assert.deepEqual(overlay.likedPosts, ["p_1"]);
++});
++
++test("重置为种子状态不能覆盖既有共享数据", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  // 模拟客户端“恢复内测初始数据”：只剩种子帖、钱包回到种子值。
++  proposed.posts = [{
++    id: "p_seed", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_other", authorName: "别人",
++    title: "种子帖子标题", content: "种子帖子正文内容足够长", tags: [], createdAt: NOW,
++    media: [], video: null, likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++    comments: [], refId: null, isSeed: true, isTestData: true,
++  }];
++  proposed.wallet = { balance: 311, frozen: 30, lastRewardDate: "2026-12-19", streak: 3 };
++  assert.throws(() => run(proposed, shared), (e) => e.status === 403);
++});
++
++test("每日奖励与充值账本合法时钱包可增加", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.wallet = { balance: 180, frozen: 0, lastRewardDate: "2026-12-20", streak: 3 };
++  proposed.ledger = [
++    { id: "l_2", type: "RECHARGE", title: "测试充值", note: "", amount: 60, frozenDelta: 0, balanceAfter: 180, frozenAfter: 0, createdAt: NOW, relatedId: null, orderNo: "TEST-RCH-1", testMode: true },
++    { id: "l_1", type: "ACTIVITY_REWARD", title: "每日活跃奖励", note: "", amount: 20, frozenDelta: 0, balanceAfter: 120, frozenAfter: 0, createdAt: NOW, relatedId: null, orderNo: null, testMode: true },
++  ];
++  const { overlay } = run(proposed, shared);
++  assert.equal(overlay.wallet.balance, 180);
++  assert.equal(overlay.wallet.streak, 3);
++});
++
++test("初始播种限制钱包上限且帖子必须为种子", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts[0].isSeed = true;
++  proposed.wallet.balance = 311;
++  proposed.wallet.frozen = 30;
++  const { shared: out, overlay } = guardedTransition({
++    oldShared: null, oldOverlay: null, proposedState: proposed, account, now: NOW,
++  });
++  assert.equal(out.posts.length, 1);
++  assert.equal(overlay.wallet.balance, 311);
++
++  const bad = structuredClone(proposed);
++  bad.wallet.balance = 100000;
++  assert.throws(() => guardedTransition({
++    oldShared: null, oldOverlay: null, proposedState: bad, account, now: NOW,
++  }), (e) => e.status === 400);
++});
++
++test("本人发布悬赏冻结、他人投稿、本人采纳的合法流程", () => {
++  const shared = baseShared();
++  const overlay = baseOverlay();
++  const proposed = proposedFrom(shared, overlay);
++  proposed.posts.unshift({
++    id: "p_bounty", kind: "BOUNTY", communityId: "c_gossip", authorId: "u_me1", authorName: "我",
++    title: "悬赏标题测试", content: "悬赏正文内容足够长啊", tags: [], createdAt: NOW,
++    media: [], video: null, likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++    comments: [], refId: "b_1", isSeed: false, isTestData: true,
++  });
++  proposed.bounties.unshift({
++    id: "b_1", postId: "p_bounty", publisherId: "u_me1", publisherName: "我", communityId: "c_gossip",
++    title: "悬赏标题测试", description: "悬赏正文内容足够长啊", reward: 30, status: "OPEN",
++    createdAt: NOW, adoptedSubmissionId: null, withdrawnAt: null, submissions: [], isSeed: false,
++  });
++  proposed.wallet = { ...overlay.wallet, balance: 70, frozen: 30 };
++  proposed.ledger = [{ id: "l_freeze", type: "BOUNTY_FREEZE", title: "冻结", note: "", amount: -30, frozenDelta: 30, balanceAfter: 70, frozenAfter: 30, createdAt: NOW, relatedId: "b_1", orderNo: null, testMode: true }];
++  const step1 = run(proposed, shared, overlay);
++  assert.equal(step1.overlay.wallet.frozen, 30);
++
++  // 他人投稿（以别人账号上传）
++  const otherAccount = { id: "u_other", username: "other", display_name: "别人" };
++  const otherOverlay = { ...baseOverlay(), wallet: { balance: 0, frozen: 0, lastRewardDate: null, streak: 0 }, joinedCommunityIds: [] };
++  const proposed2 = proposedFrom(step1.shared, otherOverlay);
++  proposed2.bounties[0].submissions.push({
++    id: "s_1", bountyId: "b_1", authorId: "u_other", authorName: "别人",
++    content: "投稿内容至少十个字啊啊", evidence: "来源说明", createdAt: NOW, updatedAt: NOW,
++    status: "SUBMITTED", isSeed: false,
++  });
++  const step2 = guardedTransition({ oldShared: step1.shared, oldOverlay: otherOverlay, proposedState: proposed2, account: otherAccount, now: NOW });
++  assert.equal(step2.shared.bounties[0].submissions.length, 1);
++
++  // 本人采纳
++  const proposed3 = proposedFrom(step2.shared, step1.overlay);
++  proposed3.bounties[0].status = "ADOPTED";
++  proposed3.bounties[0].adoptedSubmissionId = "s_1";
++  proposed3.bounties[0].submissions[0].status = "ADOPTED";
++  proposed3.wallet = { ...step1.overlay.wallet, balance: 70, frozen: 0 };
++  proposed3.ledger = [
++    { id: "l_adopt", type: "BOUNTY_ADOPT", title: "采纳", note: "", amount: 0, frozenDelta: -30, balanceAfter: 70, frozenAfter: 0, createdAt: NOW, relatedId: "b_1", orderNo: null, testMode: true },
++    ...step1.overlay.ledger,
++  ];
++  const step3 = run(proposed3, step2.shared, step1.overlay);
++  assert.equal(step3.shared.bounties[0].status, "ADOPTED");
++  assert.equal(step3.shared.bounties[0].submissions[0].status, "ADOPTED");
++  assert.equal(step3.overlay.wallet.frozen, 0);
++});
++
++test("购买他人资源并评价时销量与评分由服务端计算", () => {
++  const shared = baseShared();
++  shared.resources = [{
++    id: "r_1", postId: "p_1", authorId: "u_other", authorName: "别人", communityId: "c_gossip",
++    title: "资源标题", category: "效率模板", price: 40, summary: "摘要", description: "描述",
++    previewHighlights: ["要点"], deliveryNote: "", deliveryContent: "交付内容", version: "v1.0",
++    fileSize: "测试占位", palette: 0, coverLabel: "效率模板", salesCount: 2, ratingSum: 9, ratingCount: 2,
++    createdAt: NOW - 1000, isSeed: true,
++  }];
++  const overlay = baseOverlay();
++  const proposed = proposedFrom(shared, overlay);
++  proposed.purchases.unshift({
++    id: "pur_1", resourceId: "r_1", buyerId: "u_me1", orderNo: "TEST-ORD-1", pricePaid: 40,
++    purchasedAt: NOW, deliveryToken: "TEST-DL-1", testMode: true,
++  });
++  proposed.reviews.unshift({
++    id: "rev_1", resourceId: "r_1", userId: "u_me1", userName: "我", rating: 5,
++    content: "评价内容很好", createdAt: NOW, isSeed: false,
++  });
++  proposed.resources[0].salesCount = 9999;
++  proposed.resources[0].ratingSum = 9999;
++  proposed.wallet = { ...overlay.wallet, balance: 60 };
++  proposed.ledger = [{ id: "l_buy", type: "RESOURCE_BUY", title: "购买", note: "", amount: -40, frozenDelta: 0, balanceAfter: 60, frozenAfter: 0, createdAt: NOW, relatedId: "r_1", orderNo: "TEST-ORD-1", testMode: true }];
++  const { shared: out, overlay: outOverlay } = run(proposed, shared, overlay);
++  assert.equal(out.resources[0].salesCount, 3);
++  assert.equal(out.resources[0].ratingSum, 14);
++  assert.equal(out.resources[0].ratingCount, 3);
++  assert.equal(outOverlay.wallet.balance, 60);
++});
++
++test("发帖+自赞+收藏+自评论合并成一次同步合法，虚报计数被忽略", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  // 模拟 700ms 合并窗口：发帖后立刻自赞、收藏、评论并给自己评论点赞，
++  // 且客户端计数被虚报，服务端必须按 0/1 重新计算。
++  proposed.posts.unshift({
++    id: "p_new", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_me1", authorName: "我",
++    title: "我的新帖子", content: "我的新帖子正文足够长", tags: [], createdAt: 1,
++    media: [], video: null, likes: 9999, likedByMe: true, favorites: 8888, favoritedByMe: true,
++    comments: [
++      { id: "c_self", authorId: "u_me1", authorName: "我", content: "自己沙发", createdAt: 1,
++        likes: 7777, likedByMe: true, replyToAuthor: null, parentId: null, isTestData: true },
++      { id: "c_self2", authorId: "u_me1", authorName: "我", content: "再补一句", createdAt: 1,
++        likes: 6666, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true },
++    ],
++    refId: null, isSeed: false, isTestData: true,
++  });
++  // 既有帖子上的新评论当次被本人点赞，同样合并放行。
++  proposed.posts[1].comments.push({
++    id: "c_new_on_old", authorId: "u_me1", authorName: "我", content: "评论别人的帖子", createdAt: 1,
++    likes: 5555, likedByMe: true, replyToAuthor: null, parentId: null, isTestData: true,
++  });
++  const { shared: out, overlay } = run(proposed, shared);
++  const post = out.posts.find((p) => p.id === "p_new");
++  assert.equal(post.likes, 1);
++  assert.equal(post.favorites, 1);
++  assert.equal(post.likedByMe, false);
++  assert.equal(post.favoritedByMe, false);
++  assert.equal(post.comments.length, 2);
++  assert.equal(post.comments[0].likes, 1);
++  assert.equal(post.comments[0].likedByMe, false);
++  assert.equal(post.comments[0].createdAt, NOW);
++  assert.equal(post.comments[1].likes, 0);
++  const oldPost = out.posts.find((p) => p.id === "p_1");
++  const newComment = oldPost.comments.find((c) => c.id === "c_new_on_old");
++  assert.equal(newComment.likes, 1);
++  assert.equal(newComment.likedByMe, false);
++  assert.equal(newComment.createdAt, NOW);
++  assert.ok(overlay.likedPosts.includes("p_new"));
++  assert.ok(overlay.favPosts.includes("p_new"));
++  assert.ok(overlay.likedComments.includes("c_self"));
++  assert.ok(overlay.likedComments.includes("c_new_on_old"));
++  assert.ok(!overlay.likedComments.includes("c_self2"));
++});
++
++test("新帖自带伪造他人评论被拒绝", () => {
++  const shared = baseShared();
++  const makeProposed = (comment) => {
++    const proposed = proposedFrom(shared, baseOverlay());
++    proposed.posts.unshift({
++      id: "p_new", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_me1", authorName: "我",
++      title: "我的新帖子", content: "我的新帖子正文足够长", tags: [], createdAt: NOW,
++      media: [], video: null, likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++      comments: [comment], refId: null, isSeed: false, isTestData: true,
++    });
++    return proposed;
++  };
++  // 作者 id 伪造为别人
++  assert.throws(() => run(makeProposed({
++    id: "c_forged", authorId: "u_other", authorName: "别人", content: "伪造的评论", createdAt: NOW,
++    likes: 0, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true,
++  }), shared), (e) => e.status === 403);
++  // 作者 id 是自己但昵称冒充别人
++  assert.throws(() => run(makeProposed({
++    id: "c_forged2", authorId: "u_me1", authorName: "别人", content: "冒名的评论", createdAt: NOW,
++    likes: 0, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true,
++  }), shared), (e) => e.status === 403);
++});
++
++test("新帖自带评论超过 20 条被拒绝", () => {
++  const shared = baseShared();
++  const proposed = proposedFrom(shared, baseOverlay());
++  proposed.posts.unshift({
++    id: "p_new", kind: "IMAGE_TEXT", communityId: "c_gossip", authorId: "u_me1", authorName: "我",
++    title: "我的新帖子", content: "我的新帖子正文足够长", tags: [], createdAt: NOW,
++    media: [], video: null, likes: 0, likedByMe: false, favorites: 0, favoritedByMe: false,
++    comments: Array.from({ length: 21 }, (_, i) => ({
++      id: `c_spam_${i}`, authorId: "u_me1", authorName: "我", content: `刷屏评论${i}`, createdAt: NOW,
++      likes: 0, likedByMe: false, replyToAuthor: null, parentId: null, isTestData: true,
++    })),
++    refId: null, isSeed: false, isTestData: true,
++  });
++  assert.throws(() => run(proposed, shared), (e) => e.status === 400);
++});
+diff --git "a/\344\277\256\345\244\215\344\270\216\345\217\221\345\270\203\350\257\264\346\230\216.md" "b/\344\277\256\345\244\215\344\270\216\345\217\221\345\270\203\350\257\264\346\230\216.md"
+new file mode 100644
+index 0000000..581604e
+--- /dev/null
++++ "b/\344\277\256\345\244\215\344\270\216\345\217\221\345\270\203\350\257\264\346\230\216.md"
+@@ -0,0 +1,59 @@
++# 瓜条 v2.1.0 修复与发布说明
++
++本版针对 2026-12-20 检查报告中的严重问题修复。**代码已修，但线上后端还没有部署**：在完成下面第 1 步之前，不要把新 APK 发给别人。
++
++## 已修复
++
++### 后端
++
++- `PUT /api/state` 不再信任客户端全量状态：服务端以数据库旧状态为准合并（`server/stateGuard.js`）。普通用户不能删除/改写他人的帖子、评论、资料和社区，不能伪造作者，不能直接改钱包余额；点赞、收藏、成员数、关注数、销量、评分由服务端计算。
++- 并发版本控制：状态带 `version`，上传必须带 `baseVersion`；冲突返回 409 和最新状态，不再静默互相覆盖。
++- 旧公开邀请码启动时自动撤销；邀请码无默认值，必须在部署环境里设置新码。
++- `JWT_SECRET` 缺失、太短或为旧开发默认值时拒绝启动。
++- 登录/注册/举报/管理员接口限流；注册密码至少 8 位；密码哈希改异步计算。
++- CORS 不再默认放行所有来源；数据库 TLS 默认校验证书。
++- 管理员接口：生成/撤销邀请码、看举报、删帖、封禁/解封用户（请求头 `x-admin-token`）。
++- 请求体上限降为 2MB。
++
++### Android
++
++- 同步改走版本乐观锁：保存并回传 `version`，409 时刷新到服务端状态并提示重试。
++- 同步队列不再丢弃并发变更；失败自动重试；有未同步变更时轮询不会覆盖本地。
++- 轮询线程随退出登录/切换账号取消，不再叠加；间隔由 8 秒改为 15 秒，且只在版本变化时刷新。
++- 退出登录会清空本地状态、会话和通知基线，避免同设备换账号串号；个人页新增“退出登录”入口，瓜条号改为真实账号。
++- 移除普通用户的“恢复内测初始数据”入口（服务端也会拒绝重置共享数据）。
++- 新内容 ID 带用户 ID 与随机段，多用户/多设备不再撞 ID。
++- 注册密码提示改为至少 8 位。
++- 版本升为 2.1.0（versionCode 21）；release 开启混淆与资源压缩，并支持通过根目录 `keystore.properties` 配置正式签名（该文件和密钥已加入 `.gitignore`）。
++
++## 你还需要做的事（按顺序）
++
++1. **部署后端**
++   - 把本包推到 GitHub 仓库，在 Render 用 Blueprint 部署（读取根目录 `render.yaml`），或在已有服务上更新代码重新部署。
++   - 在 Render 环境变量里设置：`DATABASE_URL`、`JWT_SECRET`（≥16 位随机）、`ADMIN_TOKEN`（随机长串）、`INVITE_CODES`（**全新的私有邀请码**，不要再用旧的公开码）。
++   - 部署后打开 `https://guatiao-api.onrender.com/api/health`，应返回 `{"ok":true,...}`。如果还是 `Not Found`，看 Render 部署日志，先不要发 APK。
++   - 细节见 `server/README.md`。
++2. **生成 Gradle Wrapper（一次性）**
++   - 本包只有 `gradle/wrapper/gradle-wrapper.properties`，还缺 `gradlew` 脚本和 wrapper jar。
++   - 在装有 Gradle 8.10.2 的电脑上在项目根目录运行 `gradle wrapper --gradle-version 8.10.2`，把生成的 `gradlew`、`gradlew.bat`、`gradle/wrapper/gradle-wrapper.jar` 一起提交。之后所有人用 `./gradlew` 构建即可。
++3. **打正式包**
++   - 生成签名密钥（只做一次，务必备份，丢了无法给已安装用户升级）：`keytool -genkeypair -v -keystore guatiao.jks -alias guatiao -keyalg RSA -keysize 2048 -validity 10000`
++   - 在项目根目录建 `keystore.properties`（不要提交）：`storeFile`、`storePassword`、`keyAlias`、`keyPassword` 四行。
++   - 运行 `./gradlew :app:testDebugUnitTest :app:assembleRelease`，产物在 `app/build/outputs/apk/release/瓜条-v2.1.0.apk`。
++   - 没有 `keystore.properties` 时 release 包未签名，不能安装分发；debug 包只适合自己测试。
++4. **先小范围验证**
++   - 用站长账号第一个注册登录（共享状态为空时由首个用户播种，本地状态必须是干净的种子数据）。
++   - 两台设备分别注册，互发帖、评论、点赞，确认能同步且不丢数据；再故意同时操作，确认冲突时有提示而不是丢帖。
++   - 先发 5–10 个熟人，确认 Render 免费服务的冷启动等待可以接受，再扩大。
++5. **公开前补齐**
++   - `legal/` 下有隐私政策和用户协议草案，填上运营者与联系方式、放到可公开访问的网址，并在 App 登录页加上链接后再公开。
++   - 账号注销目前只有管理员封禁，没有用户自助注销入口；公开运营前需要补。
++   - 网页版（`docs/`）仍是旧静态演示数据，不与 App 同步；要么更新，要么在 README 里明确标注为演示。
++   - 在国内应用商店上架通常还需要软件著作权、App 备案等材料；先用 APK 内测验证需求，再决定是否上架。
++
++## 已知限制
++
++- 瓜子仍是模拟货币：测试充值、悬赏结算、资源购买都不涉及真实资金，悬赏采纳也不会给投稿人自动到账。
++- 内容治理只有举报 + 管理员删帖/封禁，没有自动审核；公开后需要人工巡查。
++- 后端未做数据库集成测试（本地无 Postgres）；部署后请按第 4 步实测注册、登录、发帖、双设备同步。
++- 本次修复环境没有 JDK/Android SDK（尝试安装 JDK 时网络卡住，已中止），因此 Android 工程**未实际编译、23 个单元测试未运行**；只做了源码静态检查与后端测试（14/14 通过）。请在你电脑上先跑 `./gradlew :app:testDebugUnitTest :app:assembleRelease`（或用 Android Studio 打开运行）确认无误再分发。
+-- 
+2.43.0
+
