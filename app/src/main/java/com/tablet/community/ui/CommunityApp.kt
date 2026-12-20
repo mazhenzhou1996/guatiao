@@ -48,6 +48,10 @@ import com.tablet.community.core.HomeTab
  */
 @Composable
 fun CommunityApp(vm: CommunityViewModel) {
+    if (vm.needLogin) {
+        LoginScreen(vm)
+        return
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     // 点击底栏红色「+」后弹出的发布入口菜单（仿小红书：从相册选择 / 相机 / 写文字 / 取消）
     var plusSheet by remember { mutableStateOf(false) }

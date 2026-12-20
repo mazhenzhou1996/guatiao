@@ -19,7 +19,13 @@ import com.tablet.community.core.PostKind
 import com.tablet.community.core.PublishDraft
 import com.tablet.community.core.SeedData
 import com.tablet.community.core.TargetType
+import com.tablet.community.core.UserProfile
+import com.tablet.community.data.ApiException
 import com.tablet.community.data.CommunityStore
+import com.tablet.community.data.OnlineApi
+import com.tablet.community.data.Session
+import com.tablet.community.data.SessionStore
+import com.tablet.community.core.ME_ID
 import java.time.Clock
 import java.time.LocalDate
 
@@ -33,9 +39,212 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     private val store = CommunityStore(application)
     private val engine = CommunityEngine()
     private val clock: Clock = Clock.systemDefaultZone()
+    private val sessionStore = SessionStore(application)
+    private val savedSession: Session? = sessionStore.load()
+
+    /** 登录会话（null 表示未登录）。 */
+    var currentSession: Session? by mutableStateOf(savedSession)
+        private set
+
+    var needLogin: Boolean by mutableStateOf(savedSession == null)
+        private set
+
+    var authBusy: Boolean by mutableStateOf(false)
+        private set
+
+    var authError: String? by mutableStateOf(null)
+        private set
+
+    init {
+        savedSession?.let { ME_ID = it.userId }
+    }
 
     var state: AppState by mutableStateOf(loadInitialState())
         private set
+
+    private val syncLock = Any()
+    private var syncRunning = false
+
+    init {
+        if (savedSession != null) {
+            refreshFromServer()
+            startPolling()
+        }
+    }
+
+    private fun refreshFromServer() {
+        val session = currentSession ?: return
+        OnlineApi.background({
+            try {
+                val remote = OnlineApi.fetchState(session.token)
+                if (remote != null) {
+                    OnlineApi.postMain {
+                        if (currentSession?.token == session.token) {
+                            state = remote
+                            store.save(remote)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        })
+    }
+
+    private fun startPolling() {
+        Thread {
+            while (true) {
+                try {
+                    Thread.sleep(8000)
+                    val session = currentSession ?: continue
+                    val busy = synchronized(syncLock) { syncRunning }
+                    if (busy) continue
+                    val remote = OnlineApi.fetchState(session.token)
+                    if (remote != null) {
+                        OnlineApi.postMain {
+                            val stillBusy = synchronized(syncLock) { syncRunning }
+                            if (currentSession?.token == session.token && !stillBusy) {
+                                state = remote
+                                store.save(remote)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }.apply { isDaemon = true; name = "guatiao-poll" }.start()
+    }
+
+    /** 每次本地状态变更后延迟上传到服务器（合并并发请求）。 */
+    private fun schedulePush() {
+        val session = currentSession ?: return
+        val snapshot = state
+        OnlineApi.background({
+            try {
+                Thread.sleep(700)
+                synchronized(syncLock) {
+                    if (syncRunning) return@background
+                    syncRunning = true
+                }
+                try {
+                    val merged = OnlineApi.pushState(session.token, snapshot)
+                    if (merged != null) store.save(merged)
+                } finally {
+                    synchronized(syncLock) { syncRunning = false }
+                }
+            } catch (_: Exception) {
+                synchronized(syncLock) { syncRunning = false }
+            }
+        })
+    }
+
+    // ------------------------------------------------------------------
+    // 账号：邀请码注册 / 账号密码登录
+    // ------------------------------------------------------------------
+
+    fun register(inviteCode: String, username: String, password: String, displayName: String) {
+        if (authBusy) return
+        authBusy = true
+        authError = null
+        OnlineApi.background({
+            try {
+                val session = OnlineApi.register(inviteCode, username, password, displayName)
+                val profile = UserProfile(
+                    id = session.userId,
+                    name = session.displayName,
+                    handle = "@${session.username}",
+                    bio = "瓜条社区用户",
+                    badge = "社区成员",
+                    followers = 0,
+                    following = 0,
+                    palette = (session.userId.hashCode() and 0x7FFFFFFF) % 8,
+                    isTestData = false
+                )
+                val local = state
+                val seeded = local.copy(
+                    users = local.users.filter { it.id != session.userId } + profile,
+                    joinedCommunityIds = local.communities.map { it.id }.toSet()
+                )
+                val remote = OnlineApi.fetchState(session.token)
+                val chosen = when {
+                    remote != null -> remote
+                    else -> OnlineApi.pushState(session.token, seeded) ?: seeded
+                }
+                OnlineApi.postMain { finishLogin(session, chosen) }
+            } catch (e: ApiException) {
+                OnlineApi.postMain { authBusy = false; authError = e.message }
+            } catch (e: Exception) {
+                OnlineApi.postMain { authBusy = false; authError = "注册失败，请稍后再试" }
+            }
+        })
+    }
+
+    fun login(username: String, password: String) {
+        if (authBusy) return
+        authBusy = true
+        authError = null
+        OnlineApi.background({
+            try {
+                val session = OnlineApi.login(username, password)
+                val remote = OnlineApi.fetchState(session.token)
+                val profile = UserProfile(
+                    id = session.userId,
+                    name = session.displayName,
+                    handle = "@${session.username}",
+                    bio = "瓜条社区用户",
+                    badge = "社区成员",
+                    followers = 0,
+                    following = 0,
+                    palette = (session.userId.hashCode() and 0x7FFFFFFF) % 8,
+                    isTestData = false
+                )
+                val local = state
+                val chosen = remote ?: OnlineApi.pushState(
+                    session.token,
+                    local.copy(
+                        users = local.users.filter { it.id != session.userId } + profile,
+                        joinedCommunityIds = local.communities.map { it.id }.toSet()
+                    )
+                ) ?: local
+                OnlineApi.postMain { finishLogin(session, chosen) }
+            } catch (e: ApiException) {
+                OnlineApi.postMain { authBusy = false; authError = e.message }
+            } catch (e: Exception) {
+                OnlineApi.postMain { authBusy = false; authError = "登录失败，请稍后再试" }
+            }
+        })
+    }
+
+    private fun finishLogin(session: Session, remote: AppState) {
+        ME_ID = session.userId
+        sessionStore.save(session)
+        currentSession = session
+        state = remote
+        store.save(remote)
+        authBusy = false
+        authError = null
+        needLogin = false
+        destination = AppDestination.HOME
+        homeTab = HomeTab.DISCOVER
+        discoverTab = DiscoverTab.RECOMMEND
+        selectedDetail = null
+        openedCommunityId = null
+        channelCommunityId = null
+        startPolling()
+    }
+
+    fun logout() {
+        sessionStore.clear()
+        currentSession = null
+        ME_ID = "u_me"
+        needLogin = true
+        authError = null
+        destination = AppDestination.HOME
+        selectedDetail = null
+    }
+
+    fun clearAuthError() {
+        authError = null
+    }
 
     var destination: AppDestination by mutableStateOf(AppDestination.HOME)
         private set
@@ -106,6 +315,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         if (result.state != state) {
             state = result.state
             store.save(state)
+            schedulePush()
         }
         if (!silentSuccess || !result.ok) {
             notify(result.message)
@@ -205,12 +415,21 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     fun submitCommentReport(reason: String) {
         val comment = reportedComment ?: return
         closeReport()
+        val session = currentSession
+        if (session != null) {
+            OnlineApi.background(task = { runCatching { OnlineApi.report(session.token, "comment", comment.id, reason) } })
+        }
         notify("已提交对「${comment.authorName}」评论的举报：$reason")
     }
 
     fun submitPostReport(reason: String) {
-        val post = reportedPostId?.let { state.post(it) }
+        val postId = reportedPostId
+        val post = postId?.let { state.post(it) }
         closeReport()
+        val session = currentSession
+        if (session != null && postId != null) {
+            OnlineApi.background(task = { runCatching { OnlineApi.report(session.token, "post", postId, reason) } })
+        }
         notify("已提交对《${post?.title ?: "这条内容"}》的举报：$reason")
     }
 

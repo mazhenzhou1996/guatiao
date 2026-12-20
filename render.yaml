@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: guatiao-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: INVITE_CODES
+        value: GUATIAO-VIP
+      - key: INVITE_MAX_USES
+        value: "100"

@@ -1,0 +1,168 @@
+package com.tablet.community.data
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import com.tablet.community.BuildConfig
+import com.tablet.community.core.AppState
+import java.io.BufferedReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+data class Session(
+    val token: String,
+    val userId: String,
+    val username: String,
+    val displayName: String
+)
+
+class ApiException(message: String) : Exception(message)
+
+class SessionStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("guatiao_session_v1", Context.MODE_PRIVATE)
+
+    fun load(): Session? {
+        val token = prefs.getString("token", null) ?: return null
+        val uid = prefs.getString("userId", null) ?: return null
+        val username = prefs.getString("username", null) ?: return null
+        val display = prefs.getString("displayName", null) ?: username
+        return Session(token, uid, username, display)
+    }
+
+    fun save(session: Session) {
+        prefs.edit()
+            .putString("token", session.token)
+            .putString("userId", session.userId)
+            .putString("username", session.username)
+            .putString("displayName", session.displayName)
+            .apply()
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+}
+
+/** 与 Render 上的瓜条后端通信：只依赖 HttpURLConnection + Gson，不需要额外网络库。 */
+object OnlineApi {
+    private val gson = Gson()
+    private val base: String get() = BuildConfig.API_BASE.trimEnd('/')
+
+    private fun request(method: String, path: String, token: String?, body: String?): String {
+        val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { input ->
+                BufferedReader(input.reader(Charsets.UTF_8)).readText()
+            } ?: ""
+            if (code !in 200..299) {
+                val msg = runCatching {
+                    JsonParser.parseString(text).asJsonObject.get("error")?.asString
+                }.getOrNull() ?: "网络请求失败（$code）"
+                throw ApiException(msg)
+            }
+            return text
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiException("无法连接服务器，请检查网络后重试")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseSession(text: String): Session {
+        val obj = JsonParser.parseString(text).asJsonObject
+        val token = obj.get("token").asString
+        val user = obj.getAsJsonObject("user")
+        return Session(
+            token = token,
+            userId = user.get("id").asString,
+            username = user.get("username").asString,
+            displayName = user.get("displayName")?.asString ?: user.get("username").asString
+        )
+    }
+
+    @Throws(ApiException::class)
+    fun register(inviteCode: String, username: String, password: String, displayName: String): Session {
+        val body = gson.toJson(
+            mapOf(
+                "inviteCode" to inviteCode.trim(),
+                "username" to username.trim(),
+                "password" to password,
+                "displayName" to displayName.trim()
+            )
+        )
+        return parseSession(request("POST", "/api/auth/register", null, body))
+    }
+
+    @Throws(ApiException::class)
+    fun login(username: String, password: String): Session {
+        val body = gson.toJson(mapOf("username" to username.trim(), "password" to password))
+        return parseSession(request("POST", "/api/auth/login", null, body))
+    }
+
+    @Throws(ApiException::class)
+    fun fetchState(token: String): AppState? {
+        val text = request("GET", "/api/state", token, null)
+        val obj = JsonParser.parseString(text).asJsonObject
+        val stateEl = obj.get("state")
+        if (stateEl == null || stateEl.isJsonNull) return null
+        return gson.fromJson(stateEl, AppState::class.java)
+    }
+
+    @Throws(ApiException::class)
+    fun pushState(token: String, state: AppState): AppState? {
+        val body = gson.toJson(mapOf("state" to state))
+        val text = request("PUT", "/api/state", token, body)
+        val obj = JsonParser.parseString(text).asJsonObject
+        val stateEl = obj.get("state")
+        if (stateEl == null || stateEl.isJsonNull) return null
+        return gson.fromJson(stateEl, AppState::class.java)
+    }
+
+    @Throws(ApiException::class)
+    fun report(token: String, targetType: String, targetId: String, reason: String) {
+        val body = gson.toJson(
+            mapOf("targetType" to targetType, "targetId" to targetId, "reason" to reason)
+        )
+        request("POST", "/api/report", token, body)
+    }
+
+    private val io = Executors.newCachedThreadPool { r ->
+        Thread(r, "guatiao-net").apply { isDaemon = true }
+    }
+    private val main = Handler(Looper.getMainLooper())
+
+    fun background(task: () -> Unit, onMain: (() -> Unit)? = null) {
+        io.execute {
+            try {
+                task()
+            } catch (_: Exception) {
+            }
+            if (onMain != null) main.post { onMain() }
+        }
+    }
+
+    fun postMain(block: () -> Unit) {
+        main.post(block)
+    }
+}

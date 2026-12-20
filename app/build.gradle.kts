@@ -19,6 +19,7 @@ android {
         versionCode = 20
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
+        buildConfigField("String", "API_BASE", "\"https://guatiao-api.onrender.com\"")
         vectorDrawables { useSupportLibrary = true }
     }
 

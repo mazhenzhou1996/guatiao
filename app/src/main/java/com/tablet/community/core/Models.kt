@@ -7,7 +7,9 @@ package com.tablet.community.core
  * - 所有内容均保存在本机 SharedPreferences 中，属于持久化测试数据。
  * - 真实现金、真实支付、真实文件下载均不在本版本范围内。
  */
-const val ME_ID = "u_me"
+/** 当前登录用户 id（联网版登录后由会话切换；未登录时沿用本地内测账号）。 */
+@Volatile
+var ME_ID: String = "u_me"
 const val SCHEMA_VERSION = 4
 const val DAILY_REWARD = 20
 const val MIN_BOUNTY_REWARD = 10

@@ -29,8 +29,8 @@ class CommunityStore(context: Context) {
         val migrated = migrateCommunities(parsed)
         // 迁移：早期种子数据里已经用到 p_2001 之类的 id，若自增游标落后就会生成重复 id，
         // 直接顶到安全区间，保证之后新建的帖子 / 评论 / 订单 id 都不会撞车。
-        // 清理用户自己发布的帖子，保留种子内容
-        val cleaned = migrated.copy(posts = migrated.posts.filter { it.authorId != ME_ID })
+        // 联网版保留当前登录用户自己发布的帖子（服务端状态为准，不再本地清除）
+        val cleaned = migrated
         if (cleaned.nextSeq < MIN_SEQ) return cleaned.copy(nextSeq = MIN_SEQ)
         return cleaned
     }
