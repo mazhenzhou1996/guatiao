@@ -10,7 +10,7 @@
 - 历史版本 v1.0.1（离线演示版）：[guatiao-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
 - 历史版本 v1.0.0（首个版本）：[tablet-home-debug.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.0/tablet-home-debug.apk)
 - 全部版本：[GitHub Releases](https://github.com/mazhenzhou1996/guatiao/releases)
-- 在线网页版（横屏，静态演示数据，不与 App 同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
+- 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
 
@@ -68,11 +68,17 @@
 - 底部导航：`首页 / 集市 / + / 消息 / 我`（集市、消息为占位页）。
 
 
-## 网页版（横屏）
+## 网页版（竖屏优先）
 
 - 在线地址：**[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)**
-- 纯静态实现，无外部依赖，源码位于 [`docs/`](docs/)（`index.html` / `styles.css` / `app.js`），由 GitHub Pages 发布。
-- 与 App 同步：四频道顶栏、社区两栏与社区内页、问答占位、全屏详情页。
+- 纯静态实现，无外部依赖，源码位于 [`docs/`](docs/)（`index.html` / `styles.css` / `app.js` / `data.js` / `covers.js`），由 GitHub Pages 发布。
+- 界面按 App v2.1.x 的竖屏优先结构重做：手机宽度居中预览，桌面端带浅灰背景。
+  - 首页顶栏三频道「关注 / 发现 / 社区」+ 搜索按钮；发现页二级标签「推荐 / 热点 / 吃瓜 / 资源 / 羊毛 / 知乎」，上滑收起、回顶显示。
+  - 社区频道单页：「关注社区」卡片区 → 时间范围筛选 → 红色标题「社区热帖」；进入社区主页后为头部 + 搜索 + 标签栏（精华 / 帖子 / 热门 / 大集，知乎为 帖子 / 大集）+ 贴吧式列表，右下角悬浮发帖按钮。
+  - 帖子详情竖屏全屏：作者横条 → 3:4 封面 → 标题 / 正文 / 标签 / 资源卡片 / 猜你想搜 / 社区卡片 / 评论 → 吸底操作栏；点击社区卡片可整屏查看社区主页。
+  - 知乎问答：发现页知乎标签单列问答卡片，点开为问题 + 回答详情页（可点赞、关注问题、写回答）。
+  - 其他页面：大集（搜索、分类、服务入口、双列商品）、消息（全部已读）、我（资料、统计、帖子 / 收藏等标签）、全局搜索、底部发布面板与写文字发布页。
+- 演示数据（`data.js`，31 条帖子 + 7 位作者 + 5 个社区）与交互状态仅保存在当前页面，刷新后恢复初始状态，不连接后端、不上传任何内容。
 
 ## 技术栈
 
@@ -85,7 +91,7 @@
 - `app/src/main/java/com/tablet/community/ui/`：顶栏、首页、社区、问答、详情等 Compose UI
 - `app/src/main/java/com/tablet/community/core/`：数据模型、种子数据与社区引擎
 - `app/src/test/java/com/tablet/community/core/`：单元测试
-- `docs/`：横屏网页版静态资源（GitHub Pages 发布目录）
+- `docs/`：竖屏优先网页版静态资源（GitHub Pages 发布目录）
 
 ## 构建
 

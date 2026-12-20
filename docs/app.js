@@ -1,1451 +1,1335 @@
-/* 小米平板横屏社区首页 · 网页版（纯静态、无外部依赖） */
+/* 瓜条 · 在线网页版（竖屏优先，纯静态演示数据，与 App 当前界面结构对齐，不连接后端） */
 (function () {
   'use strict';
 
-  // -------------------------------------------------------------------------
-  // 基础数据（来自 App 种子数据）
-  // -------------------------------------------------------------------------
+  var SEED = window.GUATIAO_SEED;
+  var GT = window.GT;
+  var PALETTES = SEED.PALETTES;
+  var AUTHORS = SEED.AUTHORS;
+  var COMMUNITIES = SEED.COMMUNITIES;
 
-  var PALETTES = [
-    ['#FF7A2F', '#FFB25C', '#FFE0B2'],
-    ['#245F5B', '#5CA396', '#CDE6D6'],
-    ['#4F52C9', '#8E86EA', '#E1D9FF'],
-    ['#24262B', '#4B505B', '#E7A33E'],
-    ['#A64B12', '#DD9955', '#F7E3C3'],
-    ['#1D4FB8', '#5B9AF0', '#D7E8FD'],
-    ['#B13A67', '#EE82AA', '#FBE0EB'],
-    ['#1D6B45', '#63B07F', '#D8F0DF']
-  ];
+  var NOW = Date.now();
+  var COMMUNITY_MAP = {};
+  COMMUNITIES.forEach(function (c) { COMMUNITY_MAP[c.id] = c; });
 
-  var AUTHORS = {
-    u_me:    { name: '橙子机友',   color: '#FF7A2F', badge: '内测体验官' },
-    u_lin:   { name: '林檎同学',   color: '#70894B', badge: '内测创作者' },
-    u_azhao: { name: '阿照不加糖', color: '#5B5FE0', badge: '内测创作者' },
-    u_momo:  { name: '莫莫的效率桌', color: '#4A4F58', badge: '原创作者' },
-    u_keke:  { name: '可可写代码', color: '#E07A2F', badge: '内测创作者' },
-    u_gua:   { name: '瓜田观察员', color: '#2F6FD0', badge: '社群管理员' },
-    u_xia:   { name: '夏木同学',   color: '#C93F86', badge: '内测机友' }
+  /* ---------------------------------------------------------------------
+   * 图标
+   * ------------------------------------------------------------------- */
+  var IC = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.3-3.3"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+    heartFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+    starFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M20 12a7 7 0 0 1-7 7H9l-4 3v-5.2A7 7 0 0 1 6 5h7a7 7 0 0 1 7 7z"/></svg>',
+    headset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.6"/><rect x="17" y="13" width="4" height="6" rx="1.6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5V14h5v6.5"/></svg>',
+    shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9l1.4-4.4h13.2L20 9"/><path d="M4 9h16v9.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 12a3 3 0 0 0 6 0"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l5-5 4 4 2.5-2.5L20 18"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.4"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M20 4L3 11l7 3 3 7z"/><path d="M10 14l10-10"/></svg>',
+    thumbUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" style="width:14px;height:14px"><path d="M7 10v10H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 2 2v4h5.2a1.8 1.8 0 0 1 1.7 2.2l-1.4 6.6A2 2 0 0 1 16.6 20H7"/></svg>',
+    arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.6-4.4A7.5 7.5 0 1 1 20 11.5z"/></svg>',
+    reward: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/></svg>'
   };
 
-  // 当前登录的测试账号（评论时使用）
-  var ME = AUTHORS.u_me;
-
-  var COMMUNITIES = {
-    c_pad: '小米平板内测圈',
-    c_photo: '影像创作社',
-    c_efficiency: '效率研究所',
-    c_gossip: '吃瓜情报局',
-    c_code: '玩机开发组'
+  var COMM_ICON = {
+    all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>',
+    gossip: IC.chat,
+    code: IC.code,
+    bolt: IC.bolt,
+    zhihu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-4.5 3.5V16H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 8.5h8M8 11.8h5"/></svg>'
   };
 
-  var KIND_LABEL = {
-    IMAGE_TEXT: '图文',
-    QUESTION: '提问',
-    BOUNTY: '悬赏',
-    RESOURCE: '资源'
-  };
-
-  function comment(authorId, text) {
-    var a = AUTHORS[authorId];
-    return { authorId: authorId, authorName: a.name, color: a.color, text: text };
-  }
-
-  // 按“推荐”流顺序（最新在前）排列
-  var POSTS = [
-    {
-      id: 'p_1001', kind: 'IMAGE_TEXT', communityId: 'c_pad', authorId: 'u_lin',
-      title: '小米平板横屏桌面这样排，效率真的会翻倍',
-      content: '把平板当主力学习设备用了一个月，最后固定成这套横屏桌面：\n\n1. 左侧放日程和待办小组件，抬眼就能看到今天最重要的三件事；\n2. 中间留给浏览器和笔记，分屏比例 1:1 最适合边看边记；\n3. 右侧只放两个高频应用，减少在桌面来回找图标的时间。\n\n这套布局在 12.4 英寸平板上刚刚好，横屏旋转后图标也不会乱。大家有更顺手的排列方式吗？',
-      tags: ['横屏效率', '桌面布局', '小米平板'],
-      ageMinutes: 120, palette: 0, mediaLabel: '内测配图 · 横屏三栏桌面', likes: 86, favorites: 34,
-      comments: [
-        comment('u_momo', '这个三栏比例很舒服，左窄右宽在平板上看文档刚好。'),
-        comment('u_lin', '壁纸用的是系统自带的低饱和系列，图标包叫「留白」，都是平板自带主题商店里的。'),
-        comment('u_azhao', '横屏状态栏收纳做得好，学习一下。')
-      ]
-    },
-    {
-      id: 'p_2001', kind: 'BOUNTY', communityId: 'c_gossip', authorId: 'u_me',
-      title: '求核实：某品牌平板新品发布会时间网传版本',
-      content: '网上流传两个发布日期版本，我想确认官方渠道是否有明确信息。悬赏已冻结 30 瓜子，欢迎贴出可核实的公开来源，采纳后自动结算。',
-      tags: ['悬赏核实', '平板新品'],
-      ageMinutes: 180, palette: 2, reward: 30, bountyStatus: '征集投稿中', likes: 5, favorites: 2, comments: []
-    },
-    {
-      id: 'p_1002', kind: 'IMAGE_TEXT', communityId: 'c_photo', authorId: 'u_azhao',
-      title: '周末扫街：用平板直接修图的 3 个参数',
-      content: '这组照片没有进电脑，全程在平板上完成。分享三个我最近常用的调整方向：\n\n• 高光压低 20 左右，保留天空层次；\n• 色温往暖调偏 5 到 8，阴影不要跟着发黄；\n• 饱和度整体减 10，再单独把橙色和青色提一点。\n\n平板屏幕够大，看曲线和局部细节比手机舒服很多。大家可以拿自己的照片试试，欢迎在评论区交作业。',
-      tags: ['平板修图', '扫街', '调色思路'],
-      ageMinutes: 300, palette: 1, mediaLabel: '内测配图 · 午后街角', likes: 52, favorites: 21,
-      comments: [
-        comment('u_lin', '第二张的暖调很克制，参数记下了。'),
-        comment('u_xia', '原来平板修图也能这么细，蹲一个预设。')
-      ]
-    },
-    {
-      id: 'p_2002', kind: 'BOUNTY', communityId: 'c_gossip', authorId: 'u_gua',
-      title: '征集：本周平板圈三个可靠新品动向',
-      content: '只收官方公告或可查证的公开信息，拒绝无来源猜测。悬赏 25 瓜子已冻结，欢迎投稿补充来源与证据说明。',
-      tags: ['悬赏征集', '新品动向'],
-      ageMinutes: 360, palette: 7, reward: 25, bountyStatus: '征集投稿中', likes: 9, favorites: 3,
-      comments: [comment('u_azhao', '蹲一个后续，有投稿了记得踢我。')]
-    },
-    {
-      id: 'p_1003', kind: 'QUESTION', communityId: 'c_efficiency', authorId: 'u_momo',
-      title: '提问：分屏记笔记时，手写延迟怎么降到最低？',
-      content: '最近上网课经常一边看讲义一边手写，分屏之后总感觉笔迹比全屏慢半拍。\n\n目前用的是官方手写笔，笔记应用开了低延迟模式，系统也是最新内测版。想问问大家：类纸膜、刷新率设置、后台清理这几项里，哪一项对延迟影响最大？有没有实测过的朋友分享一下设置方案？',
-      tags: ['手写笔记', '分屏', '求助'],
-      ageMinutes: 480, palette: 6, mediaLabel: '内测配图 · 分屏手写', likes: 18, favorites: 6,
-      comments: [
-        comment('u_keke', '先检查笔记应用是否开启低延迟手写模式，再关掉后台省电限制。'),
-        comment('u_lin', '类纸膜会提升手感但会增加一点视差，建议线下试一下。'),
-        comment('u_momo', '收到，今晚按这两步排查一下。')
-      ]
-    },
-    {
-      id: 'p_1006', kind: 'QUESTION', communityId: 'c_pad', authorId: 'u_xia',
-      title: '提问：预算 300 内，平板键盘选原装还是第三方？',
-      content: '平时主要用来写课程论文和整理笔记，偶尔需要带回图书馆。\n\n原装键盘磁吸一体，但价格超预算；第三方蓝牙键盘选择多，又担心延迟和断连。想听听大家长期使用后的真实感受，尤其是打字手感和携带重量这两点。',
-      tags: ['配件', '键盘', '选购'],
-      ageMinutes: 600, palette: 6, mediaLabel: '内测配图 · 键盘选购', likes: 12, favorites: 4,
-      comments: [
-        comment('u_lin', '第三方键盘更轻，但原装磁吸和触控板体验更完整，预算够还是原装。'),
-        comment('u_momo', '建议先去店里试打一段长文，键程和配列很影响长时间输入。')
-      ]
-    },
-    {
-      id: 'p_1004', kind: 'IMAGE_TEXT', communityId: 'c_pad', authorId: 'u_keke',
-      title: '平板实测短片：三窗口同时开文档、浏览器和画板',
-      content: '录了一段两分钟的测试短片，看看平板同时打开文档、浏览器和画板时的表现。\n\n测试场景：左侧浏览器查资料，中间文档记要点，右侧画板随手画结构图。全程没有插电，亮度固定 60%，后台只保留这三个应用。整体切换很跟手，画板在放大到 200% 时也很少掉帧。\n\n内测版视频为播放入口占位，不含真实媒体文件。',
-      tags: ['视频实测', '多任务', '生产力'],
-      ageMinutes: 1440, palette: 3, mediaLabel: '内测视频封面 · 三窗口实测',
-      video: { title: '三窗口实测：文档 / 浏览器 / 画板', duration: '02:18' },
-      likes: 124, favorites: 67,
-      comments: [
-        comment('u_momo', '三窗口同时开真的不卡吗？想看你出详细测试。'),
-        comment('u_keke', '测试机是 8GB 版本，后台只留了这三个应用，整体很稳。')
-      ]
-    },
-    {
-      id: 'p_1005', kind: 'IMAGE_TEXT', communityId: 'c_photo', authorId: 'u_azhao',
-      title: '一镜到底：平板拍延时摄影的桌面布置',
-      content: '把平板固定在窗边，用延时模式记录了一下午的云。分享我的桌面布置：\n\n平板横放并开启网格线，曝光锁定在天空高光；充电线从支架后方走线，避免画面里出现晃动；每 3 秒拍一张，最后在平板里直接合成。\n\n视频为内测占位内容，完整拍摄参数整理在评论区。',
-      tags: ['延时摄影', '视频', '桌面布置'],
-      ageMinutes: 2880, palette: 6, mediaLabel: '内测视频封面 · 窗外流云',
-      video: { title: '一下午的云：平板延时记录', duration: '00:42' },
-      likes: 77, favorites: 33,
-      comments: [comment('u_lin', '延时那段云层流动很治愈，求拍摄间隔。')]
-    },
-    {
-      id: 'p_2003', kind: 'BOUNTY', communityId: 'c_gossip', authorId: 'u_lin',
-      title: '已采纳样例：平板手写笔延迟实测数据',
-      content: '这是一个已结算的悬赏样本，用于展示采纳后的状态与投稿记录。冻结的 20 瓜子已结算给投稿人。',
-      tags: ['悬赏样例', '已结算'],
-      ageMinutes: 2881, palette: 7, reward: 20, bountyStatus: '已采纳结算', likes: 16, favorites: 5,
-      comments: [comment('u_keke', '采纳速度很快，投稿人整理的数据很扎实。')]
-    },
-    {
-      id: 'p_3004', kind: 'RESOURCE', communityId: 'c_code', authorId: 'u_keke',
-      title: 'Compose 平板三栏布局拆解（内测源码包）',
-      content: '从 BoxWithConstraints 到状态提升，一份可对照的横屏三栏布局拆解笔记。原创资源，支持预览，测试支付后立即交付，已购可评价。',
-      tags: ['原创资源', 'Compose', '平板布局'],
-      ageMinutes: 2882, palette: 6, price: 59, category: '技术资源包', version: 'v1.0', likes: 22, favorites: 17, comments: []
-    },
-    {
-      id: 'p_1007', kind: 'IMAGE_TEXT', communityId: 'c_photo', authorId: 'u_azhao',
-      title: '平板绘画延时：从线稿到成图的三小时',
-      content: '把三小时的绘画过程压成了一分半的延时。线稿阶段用了两支护眼笔刷，铺色主要靠大色块，最后十分钟才加细节。\n\n内测版视频仅展示播放入口，不代表真实视频文件已上传。',
-      tags: ['绘画', '延时', '视频'],
-      ageMinutes: 4320, palette: 2, mediaLabel: '内测视频封面 · 线稿到成图',
-      video: { title: '三小时绘画延时', duration: '01:36' },
-      likes: 63, favorites: 28,
-      comments: [comment('u_xia', '颜色过渡好柔和，想看笔刷设置。')]
-    },
-    {
-      id: 'p_2004', kind: 'BOUNTY', communityId: 'c_gossip', authorId: 'u_momo',
-      title: '已撤回样例：求一份某型号平板参数表',
-      content: '这是一个已撤回的悬赏样本，冻结瓜子已原路退回发布者余额。',
-      tags: ['悬赏样例', '已退回'],
-      ageMinutes: 4321, palette: 6, reward: 15, bountyStatus: '已撤回退回', likes: 4, favorites: 1, comments: []
-    },
-    {
-      id: 'p_3003', kind: 'RESOURCE', communityId: 'c_efficiency', authorId: 'u_xia',
-      title: '期末复习手写笔记模板（免费测试版）',
-      content: '康奈尔笔记、错题归因、背诵清单三套横屏手写模板。免费原创资源，领取后立即交付，已购可评价。',
-      tags: ['原创资源', '学习笔记', '免费'],
-      ageMinutes: 4322, palette: 6, price: 0, category: '学习笔记', version: 'v1.1', likes: 35, favorites: 42,
-      comments: [comment('u_xia', '免费领取后可以在右侧直接评价，欢迎提建议。')]
-    },
-    {
-      id: 'p_3001', kind: 'RESOURCE', communityId: 'c_efficiency', authorId: 'u_momo',
-      title: '平板横屏效率模板包：日程 / 项目 / 复盘',
-      content: '一套为 3:2 横屏平板设计的三栏工作台模板。原创资源，支持预览，测试支付后立即交付，已购可评价。',
-      tags: ['原创资源', '效率模板', '横屏'],
-      ageMinutes: 5760, palette: 0, price: 39, category: '效率模板', version: 'v1.4', likes: 45, favorites: 38, comments: []
-    },
-    {
-      id: 'p_3002', kind: 'RESOURCE', communityId: 'c_photo', authorId: 'u_azhao',
-      title: '胶片感调色预设 · 平板修图测试包',
-      content: '12 组暖调胶片参数，为平板端修图软件整理的测试预设与思路说明。原创资源，支持预览，测试支付后立即交付，已购可评价。',
-      tags: ['原创资源', '调色预设', '修图'],
-      ageMinutes: 7200, palette: 3, price: 29, category: '设计素材', version: 'v2.0', likes: 28, favorites: 19, comments: []
-    },
-    {
-      id: 'p_3005', kind: 'RESOURCE', communityId: 'c_efficiency', authorId: 'u_momo',
-      title: '周计划手账模板 · 极简版',
-      content: '一页纸周计划：左列重点、右侧七日时间轴、底部复盘。原创资源，支持预览与测试交付。',
-      tags: ['原创资源', '周计划', '手账'],
-      ageMinutes: 10080, palette: 0, price: 19, category: '效率模板', version: 'v1.0', likes: 41, favorites: 30, comments: []
-    }
-  ];
-
-  // 为每个社区补充内测样本帖，保证社区内列表可以滚动浏览
-  (function seedCommunityPosts() {
-    var topics = [
-      ['横屏办公的第一周：我的分屏摆放顺序', '把窗口按「资料—编辑器—输出」从左到右摆，眼睛走位最省力，分享一下我的尺寸比例。', ['分屏', '办公']],
-      ['手写笔记延迟实测：三款应用对比', '同一段两百字，在三款应用里各抄一遍，延迟差异比想象中明显。', ['手写', '实测']],
-      ['平板上的日程模板：一页看完一周', '左边放本周重点，右边一周七天时间轴，底部留复盘区。', ['模板', '日程']],
-      ['夜间阅读的色温设置，眼睛舒服很多', '把色温往暖调推一点，亮度跟着环境光走，晚上连续看两小时基本不酸。', ['护眼', '设置']],
-      ['外接键盘的快捷键，我常用的八个', '截图、切应用、分屏、搜索这几个几乎每天都在用，整理成一张速查表。', ['快捷键', '效率']],
-      ['把平板当副屏用，桌面清爽了一个月', '主屏只放当前任务，参考资料全部挪到平板上，来回切窗口的次数少了一半。', ['副屏', '工作流']],
-      ['周末整理相册：三个月素材一次清完', '按拍摄地点分组，先删重复，再挑九张做月度小结，比想象中快很多。', ['相册', '整理']],
-      ['询问：有没有更顺手的截图标注方式', '现在的流程是截图、打开编辑器、手动画箭头，有点绕。大家平时都怎么标注的？', ['提问', '截图']],
-      ['一套极简待办法：每天只留三件事', '每天只写三件必须完成的事，其余都放收集箱。坚持两周，完成率反而更高。', ['待办', '方法']],
-      ['横屏看文档比竖屏舒服，说说排版细节', '双栏阅读时把行宽控制在四十字左右，眼神回扫的距离最短。', ['阅读', '排版']],
-      ['常用模板做成一套，随取随用', '会议记录、周报、复盘三套模板，结构固定，填内容很快。', ['模板', '整理']],
-      ['分享一个安静的专注时段设置', '关掉所有通知，只留计时器和白噪音，一次四十五分钟。', ['专注', '习惯']]
-    ];
-    var authorIds = ['u_lin', 'u_azhao', 'u_momo', 'u_xia', 'u_keke'];
-    ['c_pad', 'c_photo', 'c_efficiency', 'c_gossip', 'c_code'].forEach(function (cid, ci) {
-      for (var k = 0; k < 12; k++) {
-        var t = topics[(ci * 3 + k) % topics.length];
-        var kind = (k === 5 + ci % 3) ? 'QUESTION' : (k % 6 === 3 ? 'RESOURCE' : 'IMAGE_TEXT');
-        var post = {
-          id: 'p_x_' + cid + '_' + k,
-          kind: kind,
-          communityId: cid,
-          authorId: authorIds[(ci + k) % authorIds.length],
-          title: t[0],
-          content: t[1],
-          tags: t[2],
-          ageMinutes: 1440 + (ci * 12 + k) * 120,
-          palette: k % 8,
-          mediaLabel: '内测配图',
-          likes: 6 + k * 3 + ci,
-          favorites: 2 + k,
-          comments: []
-        };
-        if (kind === 'RESOURCE') {
-          post.price = 0;
-          post.category = '内测资源';
-          post.version = 'v1.0';
-        }
-        POSTS.push(post);
-      }
+  /* ---------------------------------------------------------------------
+   * 帖子数据规整
+   * ------------------------------------------------------------------- */
+  var ALL_POSTS = SEED.POSTS.map(function (p) {
+    var copy = {};
+    Object.keys(p).forEach(function (k) { copy[k] = p[k]; });
+    copy.comments = (p.comments || []).map(function (c) {
+      return { authorId: c.authorId, authorName: c.authorName, color: c.color, text: c.text, likes: c.likes || 0, createdAt: p.createdAt || null };
     });
-  })();
-
-  POSTS.forEach(function (p) {
-    var a = AUTHORS[p.authorId];
-    p.authorName = a.name;
-    p.authorColor = a.color;
-    p.authorBadge = a.badge;
-    if (!p.comments) p.comments = [];
-    p.hotScore = p.likes * 2 + p.favorites * 3 + p.comments.length * 6 +
-      (p.video ? 18 : 0) + (p.kind === 'QUESTION' ? 5 : 0);
+    copy.createdAt = NOW - (p.ageMinutes || 60) * 60000;
+    copy.hotScore = (p.likes || 0) * 2 + (p.favorites || 0) * 3 + copy.comments.length * 6 + Math.max(0, 4000 - (p.ageMinutes || 60)) / 30;
+    return copy;
   });
 
-  var HOME_TABS = [
-    { id: 'FOLLOW', label: '关注' },
-    { id: 'DISCOVER', label: '发现' },
-    { id: 'COMMUNITY', label: '社区' },
-    { id: 'QA', label: '问答' }
-  ];
-
   var DISCOVER_TABS = [
-    { id: 'RECOMMEND', label: '推荐' },
-    { id: 'HOT', label: '热点' },
-    { id: 'GOSSIP', label: '吃瓜' },
-    { id: 'RESOURCE', label: '资源' }
+    ['RECOMMEND', '推荐'],
+    ['HOT', '热点'],
+    ['GOSSIP', '吃瓜'],
+    ['RESOURCE', '资源'],
+    ['WOOL', '羊毛'],
+    ['ZHIHU', '知乎']
+  ];
+  var HOT_RANGES = [
+    ['24小时', 1440],
+    ['每周', 10080],
+    ['每月', 43200],
+    ['年度', 525600]
+  ];
+  var MARKET_CATS = ['推荐', '穿搭', '运动', '食饮', '生鲜', '潮玩', '家居', '文玩', '数码', '美护', '亲子', '宠物'];
+  var SERVICES = [
+    ['📺', '直播广场'], ['🛍️', '买手橱窗'], ['✨', '美妙商店'], ['🎁', '好货市场'], ['🍪', '办公零食'],
+    ['📦', '我的订单'], ['🛒', '购物车'], ['🎫', '优惠券'], ['💬', '客服消息'], ['👣', '商品足迹']
+  ];
+  var GOODS = [
+    { emoji: '🌶️', bg: 'linear-gradient(135deg,#FFE4DC,#FFC9B8)', title: '麻辣王子辣条零食大礼包', price: '5.8', quote: '券后 ¥', promo: '满2件8折', extra: '香辣味 · 20包', sold: '已售 1.2万+' },
+    { emoji: '🧤', bg: 'linear-gradient(135deg,#EDE9FF,#D9D2FF)', title: '韩女手套针织保暖手套', price: '6.68', quote: '券后 ¥', promo: '限时秒杀', extra: '多色可选 · 均码', sold: '已售 8600+' },
+    { emoji: '✈️', bg: 'linear-gradient(135deg,#E2F1FF,#C7E2FF)', title: '去哪儿机票次卡 单次兑换券', price: '299', quote: '券后 ¥', promo: '百亿补贴', extra: '有效期 180 天', sold: '已售 3200+' },
+    { emoji: '🥛', bg: 'linear-gradient(135deg,#EAF6EC,#D2ECD9)', title: '青海纯牛奶整箱装', price: '39.9', quote: '券后 ¥', promo: '买一送一', extra: '250ml×12盒', sold: '已售 2.4万+' },
+    { emoji: '🎧', bg: 'linear-gradient(135deg,#F2EFEA,#E0DACE)', title: '主动降噪蓝牙耳机', price: '89', quote: '券后 ¥', promo: '领券减30', extra: '长续航 · 低延迟', sold: '已售 6900+' },
+    { emoji: '🕯️', bg: 'linear-gradient(135deg,#FFF0E2,#FFDCC2)', title: '香薰蜡烛礼盒 三杯装', price: '29.9', quote: '券后 ¥', promo: '第二件半价', extra: '雪松 / 白茶 / 柑橘', sold: '已售 5100+' },
+    { emoji: '👟', bg: 'linear-gradient(135deg,#F1EEE9,#DED8CE)', title: '德训鞋复古休闲板鞋', price: '69', quote: '券后 ¥', promo: '官方立减', extra: '男女同款 · 35-44', sold: '已售 1.1万+' },
+    { emoji: '🍊', bg: 'linear-gradient(135deg,#FFF1DB,#FFDDAE)', title: '赣南脐橙新鲜现摘', price: '19.9', quote: '券后 ¥', promo: '坏果包赔', extra: '5斤装 · 中大果', sold: '已售 3.6万+' },
+    { emoji: '🧸', bg: 'linear-gradient(135deg,#FFEAF0,#FFD4E0)', title: '毛绒抱枕靠垫', price: '24.8', quote: '券后 ¥', promo: '满39减8', extra: '45cm · 可拆洗', sold: '已售 7400+' },
+    { emoji: '☕', bg: 'linear-gradient(135deg,#EFE7DD,#DCCFBE)', title: '挂耳咖啡 混合口味', price: '32', quote: '券后 ¥', promo: '新客再减5', extra: '10g×20袋', sold: '已售 9200+' }
+  ];
+  var MESSAGES = [
+    { type: 'like', emoji: '❤️', bg: '#FFE8E4', title: '林檎同学 赞了你的帖子', text: '《周末去海边拍了一组照片，平板修图居然也够用》', time: '10 分钟前', unread: true },
+    { type: 'reply', emoji: '💬', bg: '#E8F1FF', title: '瓜田观察员 回复了你的评论', text: '“只认公开来源，截图最好带上发布时间。”', time: '1 小时前', unread: true },
+    { type: 'system', emoji: '📣', bg: '#FFF3E2', title: '欢迎来到瓜条内测', text: '网页版展示的是静态演示数据，所有互动只保存在当前页面，刷新后恢复初始状态。', time: '昨天', unread: true }
   ];
 
-  // -------------------------------------------------------------------------
-  // 状态
-  // -------------------------------------------------------------------------
-
+  /* ---------------------------------------------------------------------
+   * 状态
+   * ------------------------------------------------------------------- */
   var state = {
-    homeTab: 'DISCOVER',
+    view: 'home',               // home | market | messages | profile | publish
+    homeTab: 'DISCOVER',        // FOLLOW | DISCOVER | COMMUNITY
     discoverTab: 'RECOMMEND',
-    query: '',
-    destination: 'HOME',
-    selectedPostId: null,
-    liked: {},
-    subbarHidden: false,
-    lastFocused: null,
-    openedCommunity: null,
+    channelCommunityId: null,   // 社区频道内打开的社区主页
+    openedCommunityId: null,    // 详情页里点开的社区（覆盖层）
+    openedFromDetail: false,
+    commOverlayOnTop: false,
+    commTab: 1,
+    commHotRange: 0,
     commSearch: '',
-    commQuery: '',
-    leftCommQuery: '',
-    leftGroupQuery: '',
-    commTab: 'posts',
-    carouselStart: 0,
-    joinedGroups: {},
-    following: {}
+    hotRange: 0,
+    detailPostId: null,
+    marketCat: '推荐',
+    profileTab: 'NOTES',
+    searchOpen: false,
+    searchQuery: '',
+    sheetOpen: false,
+    publishCommunity: 'c_resource',
+    composeCommunity: 'c_resource',
+    liked: {},
+    favorites: {},
+    following: {},
+    joined: { c_all: true, c_gossip: true, c_resource: true, c_wool: true, c_zhihu: true },
+    commentsAdded: {},
+    commentLikes: {},
+    voted: {},
+    userPosts: [],
+    messages: MESSAGES.map(function (m) { var o = {}; Object.keys(m).forEach(function (k) { o[k] = m[k]; }); return o; }),
+    subbarHidden: false
   };
 
-  // -------------------------------------------------------------------------
-  // DOM
-  // -------------------------------------------------------------------------
+  var scrollPos = {};
+  var detailScrollPos = 0;
+  var commOverlayPos = 0;
+  var lastY = 0;
+  var toastTimer = null;
+  var elTop = document.getElementById('topbars');
+  var elContent = document.getElementById('content');
+  var elBottom = document.getElementById('bottomBar');
+  var elOverlays = document.getElementById('overlays');
+  var elToast = document.getElementById('toast');
 
-  var $ = function (id) { return document.getElementById(id); };
-  var topbars = $('topbars');
-  var homeTabsEl = $('homeTabs');
-  var subTabsEl = $('subTabs');
-  var subbarEl = $('subbar');
-  var searchInput = $('searchInput');
-  var searchClear = $('searchClear');
-  var contentEl = $('content');
-  var feedEl = $('feed');
-  var blankPageEl = $('blankPage');
-  var bottomBar = $('bottomBar');
-  var overlayEl = $('detailOverlay');
-  var detailHeadTitle = $('detailHeadTitle');
-  var detailBody = $('detailBody');
-  var detailClose = $('detailClose');
-
-  // -------------------------------------------------------------------------
-  // 工具函数
-  // -------------------------------------------------------------------------
-
-  function esc(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  /* ---------------------------------------------------------------------
+   * 工具函数
+   * ------------------------------------------------------------------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
   }
-
-  function paletteOf(index) {
-    var n = PALETTES.length;
-    return PALETTES[((index % n) + n) % n];
-  }
-
   function formatCount(n) {
+    n = Number(n) || 0;
+    if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '亿';
     if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
-    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
     return String(n);
   }
-
   function formatAge(minutes) {
-    if (minutes < 60) return minutes + ' 分钟前';
-    if (minutes < 1440) return Math.floor(minutes / 60) + ' 小时前';
-    return Math.floor(minutes / 1440) + ' 天前';
+    var m = Math.max(0, Math.floor(minutes));
+    if (m < 1) return '刚刚';
+    if (m < 60) return m + '分钟前';
+    if (m < 1440) return Math.floor(m / 60) + '小时前';
+    if (m < 43200) return Math.floor(m / 1440) + '天前';
+    return Math.floor(m / 43200) + '个月前';
   }
-
-  function byNewest(a, b) { return a.ageMinutes - b.ageMinutes; }
-
-  var HEART_PATH = 'M12 20.4c-.3 0-.6-.1-.8-.3C6.1 15.7 3 12.8 3 9.1 3 6.3 5.1 4.2 7.8 4.2c1.6 0 3.1.8 4.2 2 1.1-1.2 2.6-2 4.2-2 2.7 0 4.8 2.1 4.8 4.9 0 3.7-3.1 6.6-8.2 11-.2.2-.5.3-.8.3z';
-
-  function heartIcon() {
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + HEART_PATH + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function formatDateTime(ts) {
+    var d = new Date(ts);
+    function pad(x) { return (x < 10 ? '0' : '') + x; }
+    return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
-
-  function starIcon() {
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9L3.5 9.8l5.9-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  function allPosts() {
+    return state.userPosts.concat(ALL_POSTS);
   }
-
-  function bubbleIcon() {
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.4c0 3.7-3.6 6.7-8 6.7-.9 0-1.8-.1-2.6-.4L5 20l1.2-3.3C4.8 15.4 4 14 4 12.4 4 8.7 7.6 5.7 12 5.7s8 3 8 6.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  function getPost(id) {
+    var list = allPosts();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
   }
-
-  function shareIcon() {
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 15.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  function authorOf(post) {
+    var a = AUTHORS[post.authorId];
+    if (a) return { id: post.authorId, name: a.name, color: a.color, badge: a.badge || '', palette: a.palette || 0 };
+    return { id: post.authorId, name: '瓜条瓜友', color: '#958D82', badge: '', palette: 0 };
   }
-
-  function searchIcon() {
-    return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.4 15.4 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  function communityOf(id) {
+    return COMMUNITY_MAP[id] || COMMUNITY_MAP.c_all;
   }
+  function ageMinutesOf(post) {
+    return Math.max(0, (Date.now() - post.createdAt) / 60000);
+  }
+  function lastReplyMinutes(post) {
+    var age = ageMinutesOf(post);
+    var cm = commentsOf(post).length;
+    if (!cm) return age;
+    var span = Math.min(age, 6 + (post.likes % 40));
+    return Math.max(0, age - span);
+  }
+  function commentsOf(post) {
+    return post.comments.concat(state.commentsAdded[post.id] || []);
+  }
+  function likesOf(post) {
+    return (post.likes || 0) + (state.liked[post.id] ? 1 : 0);
+  }
+  function favsOf(post) {
+    return (post.favorites || 0) + (state.favorites[post.id] ? 1 : 0);
+  }
+  function viewsOf(post) {
+    return Math.max(0, (post.likes || 0) * 150 + 520);
+  }
+  function avatarHtml(a, size) {
+    var color = a.color || '#958D82';
+    return '<span class="avatar ' + (size || 'md') + '" style="background:' + color + '">' + esc((a.name || '瓜').slice(0, 1)) + '</span>';
+  }
+  function commAvatarHtml(c, extraClass, iconOnly) {
+    var p = GT.paletteOf(c.palette);
+    var bg = 'linear-gradient(135deg,' + p[1] + ',' + p[0] + ')';
+    var inner = iconOnly ? (COMM_ICON[c.iconKey] || COMM_ICON.all) : '<span>' + esc(c.name.slice(0, 1)) + '</span>';
+    return '<span class="comm-avatar ' + (extraClass || '') + '" style="background:' + bg + '">' + inner + '</span>';
+  }
+  function postCountOf(cid) {
+    return allPosts().filter(function (p) { return cid === 'c_all' || p.communityId === cid; }).length;
+  }
+  function commStatsText(c) {
+    return c.memberCount + ' 成员 · ' + postCountOf(c.id) + ' 帖';
+  }
+  function stripAsk(title) {
+    return String(title || '').replace(/^提问[：:]\s*/, '');
+  }
+  function sortedAnswers(post) {
+    return commentsOf(post).slice().sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
+  }
+  function toast(msg) {
+    elToast.hidden = false;
+    elToast.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { elToast.hidden = true; }, 1900);
+  }
+  function sortByHot(a, b) { return b.hotScore - a.hotScore; }
+  function sortByNew(a, b) { return b.createdAt - a.createdAt; }
+  function sortByReply(a, b) { return lastReplyMinutes(a) - lastReplyMinutes(b); }
 
-  // -------------------------------------------------------------------------
-  // 封面绘制：与 App 首页一致的渐变配色 + 场景插画
-  // -------------------------------------------------------------------------
-
-  function sceneFor(title, paletteIndex) {
-    if (title.indexOf('烟花') !== -1) return 'FIREWORKS';
-    if (title.indexOf('樱') !== -1) return 'SAKURA';
-    if (/猫|狗|毛孩子|宠物/.test(title)) return 'PET';
-    if (/咖啡|早餐|炸鸡|营养|食/.test(title)) return 'FOOD';
-    if (/桌面|办公|自律|效率|居家|窗边|绿植|笔记/.test(title)) return 'DESK';
-    if (/城市|日落/.test(title)) return 'CITY';
-    if (/海|湖/.test(title)) return 'SEA';
-    switch (paletteIndex % 5) {
-      case 0: return 'LANDSCAPE';
-      case 1: return 'SEA';
-      case 2: return 'CITY';
-      case 3: return 'PLANT';
-      default: return 'LANDSCAPE';
+  /* ---------------------------------------------------------------------
+   * 发现页数据筛选
+   * ------------------------------------------------------------------- */
+  function discoverPosts() {
+    var list = allPosts().filter(function (p) { return p.kind !== 'BOUNTY'; });
+    switch (state.discoverTab) {
+      case 'RECOMMEND':
+        return list.sort(function (a, b) { return b.hotScore - a.hotScore + (ageMinutesOf(b) - ageMinutesOf(a)) * 0.0001; });
+      case 'HOT':
+        return list.sort(sortByHot);
+      case 'GOSSIP':
+        return list.filter(function (p) { return p.communityId === 'c_gossip'; }).sort(sortByHot);
+      case 'RESOURCE':
+        return list.filter(function (p) { return p.kind === 'RESOURCE'; }).sort(sortByHot);
+      case 'WOOL':
+        return list.filter(function (p) {
+          return p.communityId === 'c_wool' || (p.tags || []).indexOf('羊毛') !== -1;
+        }).sort(sortByHot);
+      default:
+        return list;
     }
   }
+  function zhihuQuestions(cid) {
+    return allPosts().filter(function (p) {
+      return p.kind === 'QUESTION' && (!cid || cid === 'c_all' || p.communityId === cid);
+    }).sort(sortByHot);
+  }
 
-  var coverUid = 0;
-
-  function sceneSvg(scene, p, uid) {
-    var topId = 'homeTopLight-' + uid;
-    var shadeId = 'homeBottomShade-' + uid;
-    var s = '';
-    // 柔和日光
-    s += '<circle cx="228" cy="88" r="30" fill="#ffffff" opacity="0.38"/>';
-    switch (scene) {
-      case 'DESK': s += svgDesk(); break;
-      case 'CITY': s += svgCity(); break;
-      case 'SEA': s += svgSea(p); break;
-      case 'PLANT': s += svgPlant(); break;
-      case 'FOOD': s += svgFood(); break;
-      case 'PET': s += svgPet(); break;
-      case 'FIREWORKS': s += svgFireworks(); break;
-      case 'SAKURA': s += svgSakura(); break;
-      default: s += svgLandscape(p); break;
+  /* ---------------------------------------------------------------------
+   * 通用 UI 片段
+   * ------------------------------------------------------------------- */
+  function gridHtml(posts, emptyHtml) {
+    if (!posts.length) return emptyHtml || '<div class="empty-state"><b>这里还没有内容</b>换个标签看看，或稍后再来逛逛。</div>';
+    var html = '<div class="grid">';
+    posts.forEach(function (p) { html += postCardHtml(p); });
+    return html + '</div>';
+  }
+  function postCardHtml(post) {
+    var a = authorOf(post);
+    var liked = !!state.liked[post.id];
+    var badges = '';
+    if (post.kind === 'RESOURCE') {
+      badges += '<span class="cover-badge">' + (post.price > 0 ? '¥' + post.price : '免费') + '</span>';
+    } else if (post.video) {
+      badges += '<span class="cover-duration">' + esc(post.video.duration || '02:30') + '</span>';
+    } else if (post.kind === 'QUESTION') {
+      badges += '<span class="cover-badge">提问</span>';
     }
-    // 顶部柔光 + 底部轻微压暗，更接近照片质感
-    s += '<rect x="0" y="0" width="300" height="400" fill="url(#' + topId + ')"/>';
-    s += '<rect x="0" y="0" width="300" height="400" fill="url(#' + shadeId + ')"/>';
-    return '<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
-      '<defs>' +
-      '<linearGradient id="' + topId + '" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>' +
-      '<stop offset="0.28" stop-color="#ffffff" stop-opacity="0"/></linearGradient>' +
-      '<linearGradient id="' + shadeId + '" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0.64" stop-color="#000000" stop-opacity="0"/>' +
-      '<stop offset="1" stop-color="#000000" stop-opacity="0.12"/></linearGradient>' +
-      '</defs>' + s + '</svg>';
-  }
-
-  function svgLandscape(p) {
-    return '' +
-      '<path d="M0 256 L48 160 L93 228 L150 120 L213 232 L300 168 L300 400 L0 400 Z" fill="' + p[0] + '" opacity="0.42"/>' +
-      '<path d="M0 296 L66 224 L129 288 L198 208 L300 280 L300 400 L0 400 Z" fill="#263A35" opacity="0.48"/>' +
-      '<rect x="0" y="316" width="300" height="84" fill="#ffffff" opacity="0.13"/>' +
-      '<line x1="42" y1="340" x2="258" y2="340" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>' +
-      '<line x1="42" y1="358" x2="258" y2="358" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>' +
-      '<line x1="42" y1="376" x2="258" y2="376" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>';
-  }
-
-  function svgCity() {
-    var buildings = [
-      [12, 33], [51, 24], [81, 42], [129, 30], [165, 48], [219, 27], [252, 36]
-    ];
-    var out = '';
-    buildings.forEach(function (b, index) {
-      var x = b[0], w = b[1];
-      var bh = 52 + (index % 3) * 32;
-      var top = 280 - bh;
-      out += '<rect x="' + x + '" y="' + top + '" width="' + w + '" height="' + (400 - top) + '" fill="#29323F" opacity="0.56"/>';
-      for (var row = 0; row < 3; row++) {
-        for (var col = 0; col < 2; col++) {
-          out += '<rect x="' + (x + w * (0.18 + col * 0.42)).toFixed(1) + '" y="' + (top + 20 + row * 28).toFixed(1) +
-            '" width="5.4" height="8.8" fill="#FFE2A6" opacity="0.65"/>';
-        }
-      }
-    });
-    out += '<rect x="0" y="320" width="300" height="80" fill="#ffffff" opacity="0.12"/>';
-    out += '<line x1="30" y1="304" x2="270" y2="304" stroke="#FFD9A0" stroke-opacity="0.55" stroke-width="2"/>';
-    return out;
-  }
-
-  function svgSea(p) {
-    return '' +
-      '<rect x="0" y="220" width="300" height="180" fill="' + p[2] + '" opacity="0.42"/>' +
-      '<line x1="0" y1="220" x2="300" y2="220" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2"/>' +
-      '<circle cx="204" cy="160" r="36" fill="#FFF0C2" opacity="0.86"/>' +
-      '<rect x="192" y="232" width="24" height="80" fill="#FFF0C2" opacity="0.22"/>' +
-      '<line x1="36" y1="256" x2="216" y2="256" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>' +
-      '<line x1="48" y1="284" x2="207" y2="284" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>' +
-      '<line x1="60" y1="312" x2="198" y2="312" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>' +
-      '<line x1="72" y1="340" x2="189" y2="340" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>';
-  }
-
-  function svgPlant() {
-    return '' +
-      '<rect x="30" y="48" width="102" height="160" fill="#ffffff" opacity="0.16"/>' +
-      '<line x1="81" y1="48" x2="81" y2="208" stroke="#ffffff" stroke-opacity="0.4" stroke-width="3"/>' +
-      '<line x1="30" y1="128" x2="132" y2="128" stroke="#ffffff" stroke-opacity="0.4" stroke-width="3"/>' +
-      '<rect x="180" y="264" width="48" height="64" rx="6" fill="#C97B4A"/>' +
-      '<ellipse cx="192" cy="204" rx="14" ry="52" fill="#4F9462" opacity="0.95"/>' +
-      '<ellipse cx="219" cy="182" rx="15" ry="60" fill="#70B17F" opacity="0.95"/>' +
-      '<ellipse cx="174" cy="226" rx="15" ry="44" fill="#3F7E52" opacity="0.9"/>';
-  }
-
-  function svgDesk() {
-    return '' +
-      '<rect x="0" y="272" width="300" height="128" fill="#B98B5E" opacity="0.5"/>' +
-      '<rect x="87" y="160" width="102" height="100" rx="7" fill="#454B55" opacity="0.9"/>' +
-      '<rect x="96" y="172" width="84" height="72" rx="3" fill="#DDE9F5" opacity="0.92"/>' +
-      '<rect x="72" y="256" width="132" height="12" rx="4" fill="#343941"/>' +
-      '<circle cx="234" cy="240" r="26" fill="#ffffff" opacity="0.9"/>' +
-      '<circle cx="234" cy="240" r="16" fill="#8B5A3C"/>' +
-      '<rect x="27" y="236" width="25" height="40" fill="#C97B4A"/>' +
-      '<ellipse cx="36" cy="210" rx="12" ry="26" fill="#5E9E6A" opacity="0.9"/>' +
-      '<ellipse cx="52" cy="212" rx="11" ry="26" fill="#7DB987" opacity="0.9"/>';
-  }
-
-  function svgFood() {
-    return '' +
-      '<rect x="0" y="248" width="300" height="152" fill="#A9774B" opacity="0.55"/>' +
-      '<circle cx="150" cy="240" r="92" fill="#ffffff" opacity="0.92"/>' +
-      '<circle cx="132" cy="224" r="48" fill="#F2C56B" opacity="0.95"/>' +
-      '<circle cx="171" cy="252" r="34" fill="#D97931" opacity="0.92"/>' +
-      '<circle cx="180" cy="208" r="20" fill="#7FAE62" opacity="0.9"/>' +
-      '<circle cx="120" cy="264" r="16" fill="#FFF4D8" opacity="0.9"/>';
-  }
-
-  function svgPet() {
-    return '' +
-      '<rect x="0" y="280" width="300" height="120" fill="#8FAE7A" opacity="0.42"/>' +
-      '<ellipse cx="144" cy="252" rx="48" ry="40" fill="#E8C79A"/>' +
-      '<circle cx="192" cy="216" r="48" fill="#E8C79A"/>' +
-      '<path d="M165 192 L162 144 L186 180 Z" fill="#D4AA76"/>' +
-      '<circle cx="183" cy="208" r="5" fill="#3B2A1F"/>' +
-      '<circle cx="204" cy="208" r="5" fill="#3B2A1F"/>' +
-      '<circle cx="193.5" cy="228" r="7" fill="#3B2A1F"/>' +
-      '<rect x="126" y="288" width="48" height="18" rx="6" fill="#F7F1E6" opacity="0.85"/>';
-  }
-
-  function svgFireworks() {
-    var out = '<rect x="0" y="0" width="300" height="400" fill="#151C2C" opacity="0.58"/>';
-    var cx = 156, cy = 144;
-    for (var i = 0; i < 16; i++) {
-      var angle = Math.PI * 2 * i / 16;
-      var inner = 24;
-      var outer = (i % 2 === 0) ? 112 : 80;
-      var color = (i % 2 === 0) ? '#FFD36A' : '#FF9EC4';
-      out += '<line x1="' + (cx + Math.cos(angle) * inner).toFixed(1) + '" y1="' + (cy + Math.sin(angle) * inner).toFixed(1) +
-        '" x2="' + (cx + Math.cos(angle) * outer).toFixed(1) + '" y2="' + (cy + Math.sin(angle) * outer).toFixed(1) +
-        '" stroke="' + color + '" stroke-opacity="0.85" stroke-width="3"/>';
-      out += '<circle cx="' + (cx + Math.cos(angle) * (outer + 12)).toFixed(1) + '" cy="' + (cy + Math.sin(angle) * (outer + 12)).toFixed(1) +
-        '" r="3" fill="' + color + '" opacity="0.9"/>';
-    }
-    out += '<circle cx="156" cy="144" r="9" fill="#ffffff" opacity="0.92"/>';
-    var widths = [0.08, 0.1, 0.07, 0.12, 0.09, 0.11, 0.08];
-    var x = 0.02;
-    widths.forEach(function (bw, index) {
-      var bh = 28 + (index % 3) * 14;
-      out += '<rect x="' + (300 * x).toFixed(1) + '" y="' + (328 - bh) + '" width="' + (300 * bw).toFixed(1) +
-        '" height="' + (400 - (328 - bh)) + '" fill="#0C1220" opacity="0.72"/>';
-      x += bw + 0.025;
-    });
-    return out;
-  }
-
-  function svgSakura() {
-    var out = '<rect x="0" y="0" width="300" height="400" fill="#FFD7E5" opacity="0.32"/>';
-    out += '<path d="M24 304 L108 156 L150 208 L198 144 L285 304 Z" fill="#6A708B" opacity="0.48"/>';
-    out += '<path d="M90 204 L108 156 L129 184 L150 208 L132 196 L117 212 L105 192 Z" fill="#ffffff" opacity="0.55"/>';
-    for (var i = 0; i < 20; i++) {
-      var x = 300 * ((i * 37 + 11) % 100) / 100;
-      var y = 400 * ((i * 53 + 7) % 72) / 100;
-      var r = (i % 3 === 0) ? 7.2 : 4.8;
-      out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' +
-        (i % 2 === 0 ? '#FFF4F8' : '#FFC2D8') + '" opacity="' + (i % 2 === 0 ? 0.85 : 0.8) + '"/>';
-    }
-    out += '<rect x="0" y="312" width="300" height="88" fill="#ffffff" opacity="0.1"/>';
-    return out;
-  }
-
-  function coverGradientStyle(paletteIndex) {
-    var p = paletteOf(paletteIndex);
-    return 'background:linear-gradient(180deg,' + p[0] + ' 0%,' + p[1] + ' 52%,' + p[2] + ' 100%)';
-  }
-
-  function coverHtml(paletteIndex, title, className, innerHtml) {
-    var p = paletteOf(paletteIndex);
-    var scene = sceneFor(title, paletteIndex);
-    return '<div class="' + (className || 'cover') + '" style="' + coverGradientStyle(paletteIndex) + '">' +
-      sceneSvg(scene, p, ++coverUid) + (innerHtml || '') + '</div>';
-  }
-
-  // -------------------------------------------------------------------------
-  // 社区频道：左侧关注（社区关注 + 小组关注），右侧社区主页 / 社区内页
-  // -------------------------------------------------------------------------
-
-  var COMMUNITY_META = {
-    c_pad: { name: '小米平板内测圈', palette: 0, members: 1286, desc: '专注小米平板系统体验、配件与横屏应用讨论的内测社群。' },
-    c_photo: { name: '影像创作社', palette: 1, members: 942, desc: '分享平板摄影、修图与短视频创作过程的内测创作社群。' },
-    c_efficiency: { name: '效率研究所', palette: 2, members: 771, desc: '交流笔记、模板、分屏工作流与学习方法的效率社群。' },
-    c_gossip: { name: '吃瓜情报局', palette: 3, members: 1503, desc: '吃瓜悬赏专属社群。发布悬赏需冻结瓜子，采纳投稿后自动结算。' },
-    c_code: { name: '玩机开发组', palette: 5, members: 634, desc: '面向平板开发、脚本与玩机技巧的技术社群。' }
-  };
-
-  var COMMUNITY_ORDER = ['c_pad', 'c_photo', 'c_efficiency', 'c_gossip', 'c_code'];
-
-  var GROUPS = [
-    { id: 'g_pad_chat', name: '小米平板内测圈 · 交流', members: 428, communityId: 'c_pad' },
-    { id: 'g_photo_skill', name: '影像创作社 · 后期', members: 236, communityId: 'c_photo' },
-    { id: 'g_eff_template', name: '效率研究所 · 模板', members: 187, communityId: 'c_efficiency' },
-    { id: 'g_code_script', name: '玩机开发组 · 脚本', members: 92, communityId: 'c_code' }
-  ];
-
-  var carouselTimer = null;
-
-  function commAvatar(name, paletteIndex, cls) {
-    var p = PALETTES[paletteIndex % PALETTES.length];
-    return '<span class="' + cls + '" style="background:' + p[0] + '">' + esc(name.charAt(0)) + '</span>';
-  }
-
-  function communityPosts(id) {
-    return POSTS.filter(function (p) { return p.communityId === id; });
-  }
-
-  function commRowHtml(id) {
-    var m = COMMUNITY_META[id];
-    return '<button class="comm-row" type="button" data-community-open="' + id + '">' +
-      commAvatar(m.name, m.palette, 'comm-avatar') +
-      '<span class="comm-row-text">' +
-        '<span class="comm-row-name">' + esc(m.name) + '</span>' +
-        '<span class="comm-row-sub">' + m.members + ' 位成员</span>' +
-      '</span>' +
-      '</button>';
-  }
-
-  function groupRowHtml(g) {
-    var joined = !!state.joinedGroups[g.id];
-    return '<button class="comm-row group-row" type="button" data-group-open="' + g.id + '">' +
-      commAvatar(g.name, g.name.length, 'comm-avatar sm') +
-      '<span class="comm-row-text">' +
-        '<span class="comm-row-name">' + esc(g.name) + '</span>' +
-        '<span class="comm-row-sub">' + g.members + ' 人' + (joined ? ' · 已加入' : '') + '</span>' +
-      '</span>' +
-      '</button>';
-  }
-
-  function commLeftHtml() {
-    var q1 = state.leftCommQuery.trim().toLowerCase();
-    var q2 = state.leftGroupQuery.trim().toLowerCase();
-    var rows = COMMUNITY_ORDER.filter(function (id) {
-      return !q1 || COMMUNITY_META[id].name.toLowerCase().indexOf(q1) !== -1;
-    }).map(commRowHtml).join('');
-    var groups = GROUPS.filter(function (g) {
-      return !q2 || g.name.toLowerCase().indexOf(q2) !== -1;
-    }).map(groupRowHtml).join('');
-    return '<aside class="comm-left">' +
-      '<div class="comm-search-wrap"><input class="comm-search" id="leftCommSearch" type="text" placeholder="搜索社区" value="' + esc(state.leftCommQuery) + '" autocomplete="off" /></div>' +
-      '<div class="comm-list" id="leftCommList">' + rows + '</div>' +
-      '<div class="comm-hr"></div>' +
-      '<div class="comm-search-wrap"><input class="comm-search" id="leftGroupSearch" type="text" placeholder="搜索小组" value="' + esc(state.leftGroupQuery) + '" autocomplete="off" /></div>' +
-      '<div class="comm-list" id="leftGroupList">' + groups + '</div>' +
-      '</aside>';
-  }
-
-  function recGridHtml() {
-    var q = state.commSearch.trim().toLowerCase();
-    var list = COMMUNITY_ORDER.filter(function (id) {
-      return !q || COMMUNITY_META[id].name.toLowerCase().indexOf(q) !== -1 ||
-        COMMUNITY_META[id].desc.toLowerCase().indexOf(q) !== -1;
-    });
-    var start = list.length ? state.carouselStart % list.length : 0;
-    var cards = [];
-    var count = Math.min(4, list.length);
-    for (var i = 0; i < count; i++) {
-      cards.push(list[(start + i) % list.length]);
-    }
-    return cards.map(function (id) {
-      var m = COMMUNITY_META[id];
-      return '<button class="cc-card" type="button" data-community-open="' + id + '">' +
-        commAvatar(m.name, m.palette, 'cc-card-avatar') +
-        '<span class="cc-card-body">' +
-          '<span class="cc-card-name">' + esc(m.name) + '</span>' +
-          '<span class="cc-card-meta">' + m.members + ' 位成员</span>' +
-          '<span class="cc-card-desc">' + esc(m.desc) + '</span>' +
-        '</span>' +
-        '</button>';
-    }).join('');
-  }
-
-  function hotListHtml() {
-    return POSTS.slice().sort(function (a, b) {
-      return (b.hotScore - a.hotScore) || (a.ageMinutes - b.ageMinutes);
-    }).slice(0, 6).map(function (p) {
-      var m = COMMUNITY_META[p.communityId];
-      return '<button class="cc-hot-row" type="button" data-post-open="' + p.id + '">' +
-        '<span class="cc-hot-name">' + esc(p.title) + '</span>' +
-        '<span class="cc-hot-meta">' + esc(m ? m.name : '') + ' · 热度 ' + p.hotScore + '</span>' +
-        '</button>';
-    }).join('');
-  }
-
-  function communityHomeHtml() {
-    return '<div class="cc-home">' +
-      '<div class="cc-search-wrap"><input class="cc-search" id="ccSearch" type="text" placeholder="搜索社区" value="' + esc(state.commSearch) + '" autocomplete="off" /></div>' +
-      '<div class="cc-grid" id="ccRecGrid">' + recGridHtml() + '</div>' +
-      '<div class="cc-hot-title">热帖推荐</div>' +
-      '<div class="cc-hot-list">' + hotListHtml() + '</div>' +
-      '</div>';
-  }
-
-  function ciPostsHtml(id) {
-    var q = state.commQuery.trim().toLowerCase();
-    var list = communityPosts(id);
-    if (state.commTab === 'essence') {
-      list = list.slice().sort(function (a, b) {
-        return (b.hotScore - a.hotScore) || (a.ageMinutes - b.ageMinutes);
-      });
-    } else if (state.commTab === 'market') {
-      list = list.filter(function (p) { return p.kind === 'RESOURCE' || p.kind === 'BOUNTY'; });
-    } else {
-      list = list.slice().sort(byNewest);
-    }
-    if (q) {
-      list = list.filter(function (p) {
-        return (p.title + ' ' + p.content).toLowerCase().indexOf(q) !== -1;
-      });
-    }
-    if (!list.length) {
-      return '<div class="ci-empty">这里还没有内容。</div>';
-    }
-    return list.map(function (p) {
-      return '<button class="ci-row" type="button" data-post-open="' + p.id + '">' +
-        '<span class="ci-row-title">' + esc(p.title) + '</span>' +
-        '<span class="ci-row-text">' + esc(p.content.replace(/\s+/g, ' ').slice(0, 60)) + '</span>' +
-        '<span class="ci-row-meta">' +
-          '<span class="ci-mini-avatar" style="background:' + p.authorColor + '">' + esc(p.authorName.charAt(0)) + '</span>' +
-          esc(p.authorName) + '<span class="ci-dot">·</span>' + formatAge(p.ageMinutes) +
-          '<span class="ci-dot">·</span>' + p.comments.length + ' 回复' +
-          '<span class="ci-dot">·</span>赞 ' + p.likes +
-        '</span>' +
-        '</button>';
-    }).join('');
-  }
-
-  function ciGroupsHtml() {
-    return '<div class="ci-groups">' + GROUPS.map(function (g) {
-      var joined = !!state.joinedGroups[g.id];
-      return '<div class="ci-group">' +
-        commAvatar(g.name, g.name.length, 'comm-avatar sm') +
-        '<span class="ci-group-text"><span class="ci-group-name">' + esc(g.name) + '</span>' +
-        '<span class="ci-group-sub">' + g.members + ' 人 · 小组</span></span>' +
-        '<button class="ci-group-btn' + (joined ? ' joined' : '') + '" type="button" data-group-join="' + g.id + '">' + (joined ? '已加入' : '加入') + '</button>' +
-        '</div>';
-    }).join('') + '</div>';
-  }
-
-  function communityInnerHtml(id) {
-    var m = COMMUNITY_META[id];
-    var posts = communityPosts(id);
-    var joined = !!state.following[id];
-    var tabs = [
-      { id: 'essence', label: '精华' },
-      { id: 'posts', label: '帖子' },
-      { id: 'market', label: '集市' },
-      { id: 'groups', label: '小组' }
-    ].map(function (t) {
-      return '<button class="ci-tab' + (state.commTab === t.id ? ' selected' : '') + '" type="button" data-comm-tab="' + t.id + '">' + t.label + '</button>';
-    }).join('');
-    var body = state.commTab === 'groups' ? ciGroupsHtml() : ciPostsHtml(id);
-    return '<div class="ci-page">' +
-      '<div class="ci-head">' +
-        commAvatar(m.name, m.palette, 'ci-logo') +
-        '<span class="ci-head-text">' +
-          '<span class="ci-name">' + esc(m.name) + '</span>' +
-          '<span class="ci-sub">' + m.members + ' 位成员 · ' + posts.length + ' 条内容</span>' +
-        '</span>' +
-        '<button class="ci-follow' + (joined ? ' joined' : '') + '" type="button" data-community-follow="' + id + '">' + (joined ? '已关注' : '关注') + '</button>' +
-        '<button class="ci-post-btn" type="button" data-community-publish="' + id + '">发帖</button>' +
-      '</div>' +
-      '<div class="ci-desc-row">' +
-        '<div class="ci-desc">' + esc(m.desc) + '</div>' +
-        '<input class="ci-search" id="ciSearch" type="text" placeholder="搜索本社区帖子" value="' + esc(state.commQuery) + '" autocomplete="off" />' +
-      '</div>' +
-      '<div class="ci-tabs">' + tabs + '</div>' +
-      '<div class="ci-body">' + body + '</div>' +
-      '</div>';
-  }
-
-  function communityHtml() {
-    var right = state.openedCommunity ? communityInnerHtml(state.openedCommunity) : communityHomeHtml();
-    return '<div class="comm-layout">' + commLeftHtml() +
-      '<section class="comm-right" id="commRight">' + right + '</section>' +
-      '</div>';
-  }
-
-  function qaHtml() {
-    return '<div class="qa-blank">' +
-      '<svg class="qa-block-icon" viewBox="0 0 24 24" aria-hidden="true">' +
-        '<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
-        '<path d="M5.6 5.6 18.4 18.4" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
-      '</svg>' +
-      '<div class="qa-blank-text">暂未开放</div>' +
-      '</div>';
-  }
-
-  function startCarousel() {
-    stopCarousel();
-    if (state.commSearch.trim() || state.openedCommunity) return;
-    carouselTimer = window.setInterval(function () {
-      if (state.homeTab !== 'COMMUNITY' || state.openedCommunity || state.commSearch.trim()) {
-        stopCarousel();
-        return;
-      }
-      state.carouselStart += 4;
-      var grid = document.getElementById('ccRecGrid');
-      if (grid) grid.innerHTML = recGridHtml();
-    }, 9000);
-  }
-
-  function stopCarousel() {
-    if (carouselTimer) {
-      window.clearInterval(carouselTimer);
-      carouselTimer = null;
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // 数据筛选
-  // -------------------------------------------------------------------------
-
-  function visiblePosts() {
-    var q = state.query.trim().toLowerCase();
-    if (q) {
-      return POSTS.filter(function (p) {
-        var haystack = [p.title, p.content, p.authorName, p.tags.join(' ')].join(' ').toLowerCase();
-        return haystack.indexOf(q) !== -1;
-      }).sort(byNewest);
-    }
-
-    if (state.homeTab === 'VIDEO') {
-      return POSTS.filter(function (p) { return !!p.video; }).sort(byNewest);
-    }
-
-    if (state.homeTab === 'DISCOVER') {
-      switch (state.discoverTab) {
-        case 'HOT':
-          return POSTS.slice().sort(function (a, b) {
-            return (b.hotScore - a.hotScore) || (a.ageMinutes - b.ageMinutes);
-          });
-        case 'GOSSIP':
-          return POSTS.filter(function (p) { return p.kind === 'BOUNTY'; }).sort(byNewest);
-        case 'RESOURCE':
-          return POSTS.filter(function (p) { return p.kind === 'RESOURCE'; }).sort(byNewest);
-        default:
-          return POSTS.slice().sort(byNewest);
-      }
-    }
-
-    // 关注：当前关注流默认展示全部内测内容（最新在前）
-    return POSTS.slice().sort(byNewest);
-  }
-
-  // -------------------------------------------------------------------------
-  // 渲染：顶部 / 底部 / 列表
-  // -------------------------------------------------------------------------
-
-  function renderHomeTabs() {
-    homeTabsEl.innerHTML = HOME_TABS.map(function (t) {
-      var selected = state.homeTab === t.id;
-      return '<button class="tab-btn' + (selected ? ' selected' : '') + '" type="button" role="tab" ' +
-        'aria-selected="' + selected + '" data-home-tab="' + t.id + '">' + esc(t.label) + '</button>';
-    }).join('');
-  }
-
-  function renderSubTabs() {
-    subTabsEl.innerHTML = DISCOVER_TABS.map(function (t) {
-      var selected = state.homeTab === 'DISCOVER' && state.discoverTab === t.id;
-      return '<button class="tab-btn' + (selected ? ' selected' : '') + '" type="button" role="tab" ' +
-        'aria-selected="' + selected + '" data-discover-tab="' + t.id + '">' + esc(t.label) + '</button>';
-    }).join('');
-  }
-
-  function renderBottomBar() {
-    var items = bottomBar.querySelectorAll('.bottom-item');
-    Array.prototype.forEach.call(items, function (el) {
-      var selected = el.getAttribute('data-dest') === state.destination;
-      el.classList.toggle('selected', selected);
-      if (selected) {
-        el.setAttribute('aria-current', 'page');
-      } else {
-        el.removeAttribute('aria-current');
-      }
-    });
-  }
-
-  function emptyState(kind, query) {
-    var icon, title, body;
-    if (kind === 'search') {
-      icon = '<circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.2 15.2 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
-      title = '没有找到「' + esc(query) + '」';
-      body = '换个关键词试试，支持搜索帖子标题、正文、标签、社群与原创资源。';
-    } else if (kind === 'video') {
-      icon = '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/>';
-      title = '还没有视频内容';
-      body = '发布「图文」时附带一段测试视频占位，即可出现在视频频道。';
-    } else {
-      icon = '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 9.2 7.8 12l7.7 2.8-1.5-2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>';
-      title = '还没有内容';
-      body = '当前频道暂无内测内容，稍后再来看看。';
-    }
-    return '<div class="empty-state">' +
-      '<svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg>' +
-      '<div class="empty-title">' + title + '</div>' +
-      '<div class="empty-body">' + body + '</div>' +
-      '</div>';
-  }
-
-  function cardHtml(p) {
-    var liked = !!state.liked[p.id];
-    var likes = p.likes + (liked ? 1 : 0);
-    var initial = p.authorName.charAt(0);
-    return '<article class="card" data-id="' + p.id + '" tabindex="0" role="button" aria-label="' + esc(p.title) + '">' +
-      coverHtml(p.palette, p.title, 'cover') +
-      '<div class="card-title">' + esc(p.title) + '</div>' +
+    var cover = GT.coverHtml(post.palette, post.title, 'cover', badges);
+    return '<article class="post-card" data-action="open-detail" data-id="' + esc(post.id) + '">' +
+      cover +
+      '<h3 class="post-card-title">' + esc(post.title) + '</h3>' +
       '<div class="card-meta">' +
-        '<span class="avatar" style="background:' + p.authorColor + '" aria-hidden="true">' + esc(initial) + '</span>' +
-        '<span class="author">' + esc(p.authorName) + '</span>' +
-        '<button class="like-btn' + (liked ? ' liked' : '') + '" type="button" data-like="' + p.id + '" ' +
-          'aria-label="' + (liked ? '取消点赞' : '点赞') + '" aria-pressed="' + liked + '">' +
-          heartIcon() + '<span>' + formatCount(likes) + '</span>' +
+        '<span class="avatar-mini" style="background:' + a.color + '">' + esc(a.name.slice(0, 1)) + '</span>' +
+        '<span class="author-mini">' + esc(a.name) + '</span>' +
+        '<span class="card-views">' + IC.headset + formatCount(viewsOf(post)) + '</span>' +
+        '<button class="card-like' + (liked ? ' liked' : '') + '" data-action="toggle-like" data-id="' + esc(post.id) + '" aria-label="点赞">' +
+          (liked ? IC.heartFill : IC.heart) + '<span>' + formatCount(likesOf(post)) + '</span>' +
         '</button>' +
       '</div>' +
     '</article>';
   }
 
-  function renderFeed() {
-    feedEl.classList.remove('feed-community');
-    feedEl.classList.remove('feed-full');
-    contentEl.classList.remove('content-fixed');
-    if (!state.query.trim() && state.homeTab === 'COMMUNITY') {
-      stopCarousel();
-      feedEl.classList.add('feed-community');
-      contentEl.classList.add('content-fixed');
-      feedEl.innerHTML = communityHtml();
-      startCarousel();
-      return;
+  /* ---------------------------------------------------------------------
+   * 顶部栏 / 底部栏
+   * ------------------------------------------------------------------- */
+  function topHtml() {
+    if (state.view === 'market') {
+      return '<div class="topbar"><span class="topbar-title">大集</span></div><div class="hairline"></div>';
     }
-    stopCarousel();
-    if (!state.query.trim() && state.homeTab === 'QA') {
-      feedEl.classList.add('feed-full');
-      feedEl.innerHTML = qaHtml();
-      return;
+    if (state.view === 'messages') {
+      return '<div class="topbar"><span class="topbar-title">消息</span></div><div class="hairline"></div>';
     }
-    var posts = visiblePosts();
-    if (posts.length === 0) {
-      var kind = state.query.trim() ? 'search' : 'empty';
-      feedEl.innerHTML = emptyState(kind, state.query.trim());
-      return;
+    if (state.view === 'profile') {
+      return '<div class="topbar"><span class="topbar-title">我</span></div><div class="hairline"></div>';
     }
-    feedEl.innerHTML = posts.map(cardHtml).join('');
+    if (state.view !== 'home') return '';
+    var tabs = [['FOLLOW', '关注'], ['DISCOVER', '发现'], ['COMMUNITY', '社区']];
+    var html = '<div class="topbar"><nav class="top-tabs">';
+    tabs.forEach(function (t) {
+      html += '<button class="top-tab' + (state.homeTab === t[0] ? ' active' : '') + '" data-action="tab-home" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    });
+    html += '</nav><button class="icon-btn search-btn" data-action="open-search" aria-label="搜索">' + IC.search + '</button></div>';
+    html += '<div class="hairline"></div>';
+    if (state.homeTab === 'DISCOVER') {
+      html += '<div class="subbar' + (state.subbarHidden ? ' collapsed' : '') + '" id="subbar">';
+      DISCOVER_TABS.forEach(function (t) {
+        html += '<button class="sub-tab' + (state.discoverTab === t[0] ? ' active' : '') + '" data-action="tab-discover" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      });
+      html += '</div>';
+    }
+    return html;
   }
 
-  function renderDestination() {
-    var onHome = state.destination === 'HOME';
-    topbars.hidden = !onHome;
-    feedEl.hidden = !onHome;
-    blankPageEl.hidden = onHome;
-    if (onHome) {
-      renderFeed();
-    } else {
-      stopCarousel();
-      feedEl.innerHTML = '';
-      blankPageEl.innerHTML = '';
-    }
-    renderBottomBar();
+  function bottomHidden() {
+    if (state.view === 'publish') return true;
+    if (state.view === 'home' && state.homeTab === 'COMMUNITY') return true;
+    return false;
+  }
+  function bottomHtml() {
+    var unread = state.messages.filter(function (m) { return m.unread; }).length;
+    var items = [
+      ['home', '首页', IC.home, state.view === 'home'],
+      ['market', '大集', IC.shop, state.view === 'market']
+    ];
+    var html = '';
+    items.forEach(function (it) {
+      html += '<button class="bottom-item' + (it[3] ? ' active' : '') + '" data-action="nav-view" data-view="' + it[0] + '">' + it[2] + '<span>' + it[1] + '</span></button>';
+    });
+    html += '<button class="bottom-plus" data-action="open-sheet" aria-label="发布">' + IC.plus + '</button>';
+    html += '<button class="bottom-item' + (state.view === 'messages' ? ' active' : '') + '" data-action="nav-view" data-view="messages">' + IC.bell +
+      (unread > 0 ? '<span class="badge">' + unread + '</span>' : '') + '<span>消息</span></button>';
+    html += '<button class="bottom-item' + (state.view === 'profile' ? ' active' : '') + '" data-action="nav-view" data-view="profile">' + IC.user + '<span>我</span></button>';
+    return html;
   }
 
-  function resetScroll() {
-    contentEl.scrollTop = 0;
-    if (state.subbarHidden) {
-      state.subbarHidden = false;
-      subbarEl.classList.remove('hidden');
+  /* ---------------------------------------------------------------------
+   * 页面：首页
+   * ------------------------------------------------------------------- */
+  function pageKey() {
+    if (state.view !== 'home') return state.view;
+    if (state.homeTab === 'COMMUNITY') {
+      return 'home:COMMUNITY:' + (state.channelCommunityId || 'follow') + ':' + state.commTab;
     }
+    if (state.homeTab === 'DISCOVER') return 'home:DISCOVER:' + state.discoverTab;
+    return 'home:FOLLOW';
   }
 
-  function syncSearchUi() {
-    if (searchInput.value !== state.query) searchInput.value = state.query;
-    searchClear.hidden = state.query.length === 0;
-  }
-
-  function renderAll() {
-    renderHomeTabs();
-    renderSubTabs();
-    syncSearchUi();
-    subbarEl.hidden = state.homeTab !== 'DISCOVER';
-    renderDestination();
-  }
-
-  // -------------------------------------------------------------------------
-  // 点赞同步
-  // -------------------------------------------------------------------------
-
-  function findPost(id) {
-    for (var i = 0; i < POSTS.length; i++) {
-      if (POSTS[i].id === id) return POSTS[i];
-    }
-    return null;
-  }
-
-  function updateLikeUi(id) {
-    var p = findPost(id);
-    if (!p) return;
-    var liked = !!state.liked[id];
-    var likes = p.likes + (liked ? 1 : 0);
-
-    var cardBtn = feedEl.querySelector('[data-like="' + id + '"]');
-    if (cardBtn) {
-      cardBtn.classList.toggle('liked', liked);
-      cardBtn.setAttribute('aria-pressed', String(liked));
-      cardBtn.setAttribute('aria-label', liked ? '取消点赞' : '点赞');
-      var countEl = cardBtn.querySelector('span');
-      if (countEl) countEl.textContent = formatCount(likes);
-    }
-
-    var detailBtn = detailBody.querySelector('[data-detail-like="' + id + '"]');
-    if (detailBtn) {
-      detailBtn.classList.toggle('liked', liked);
-      detailBtn.setAttribute('aria-pressed', String(liked));
-      var detailCount = detailBtn.querySelector('span');
-      if (detailCount) detailCount.textContent = formatCount(likes);
-    }
-  }
-
-  function toggleLike(id) {
-    if (state.liked[id]) {
-      delete state.liked[id];
-    } else {
-      state.liked[id] = true;
-    }
-    updateLikeUi(id);
-  }
-
-  // -------------------------------------------------------------------------
-  // 详情弹层
-  // -------------------------------------------------------------------------
-
-  function renderDetail(p) {
-    var liked = !!state.liked[p.id];
-    var likes = p.likes + (liked ? 1 : 0);
-    var community = COMMUNITIES[p.communityId] || '';
-    detailHeadTitle.textContent = community || '帖子详情';
-
-    // 左栏：大图
-    var cover = coverHtml(
-      p.palette,
-      p.title,
-      'd-media d-media-lg',
-      p.mediaLabel ? '<div class="d-media-label">' + esc(p.mediaLabel) + '</div>' : ''
-    );
-
-    var right = '';
-
-    // 作者行 + 关注
-    right += '<div class="x-author">' +
-      '<span class="avatar lg" style="background:' + p.authorColor + '" aria-hidden="true">' + esc(p.authorName.charAt(0)) + '</span>' +
-      '<div class="x-author-name">' + esc(p.authorName) +
-        '<span class="x-badge">' + esc(p.authorBadge) + '</span>' +
-      '</div>' +
-      '<button class="x-follow" type="button">关注</button>' +
-      '</div>';
-
-    // 标题
-    right += '<h2 class="x-title" id="detailTitle">' + esc(p.title) + '</h2>';
-
-    // 正文
-    right += '<div class="x-text">' + esc(p.content) + '</div>';
-
-    // 话题标签（行内）
-    if (p.tags && p.tags.length) {
-      right += '<div class="x-tags">' + p.tags.map(function (t) {
-        return '<span class="x-tag">#' + esc(t) + '</span>';
-      }).join('') + '</div>';
-    }
-
-    // 猜你想搜
-    if (p.tags && p.tags.length) {
-      right += '<div class="x-guess">' +
-        '<span class="x-guess-icon">' + searchIcon() + '</span>' +
-        '<span class="x-guess-label">猜你想搜</span>' +
-        '<span class="x-guess-key">' + esc(p.tags[0]) + '</span>' +
-        '</div>';
-    }
-
-    // 社区 + 发布时间
-    right += '<div class="x-meta">' +
-      '<span class="x-community"><span class="x-community-dot" aria-hidden="true"></span>' + esc(community) + '</span>' +
-      '<span class="x-dot">·</span><span>编辑于 ' + formatAge(p.ageMinutes) + '</span>' +
-      '<span class="x-dot">·</span><span>内测样本</span>' +
-      '</div>';
-
-    // 悬赏 / 资源附加信息
-    if (p.kind === 'BOUNTY' || p.kind === 'RESOURCE') {
-      right += '<div class="d-info-grid">';
-      if (p.kind === 'BOUNTY') {
-        right += '<div class="d-info-cell"><div class="d-info-label">悬赏金额</div><div class="d-info-value">' + p.reward + ' 瓜子</div></div>' +
-          '<div class="d-info-cell"><div class="d-info-label">悬赏状态</div><div class="d-info-value">' + esc(p.bountyStatus) + '</div></div>' +
-          '<div class="d-info-cell"><div class="d-info-label">发布社群</div><div class="d-info-value">' + esc(community) + '</div></div>';
-      } else {
-        var priceText = p.price === 0 ? '免费领取' : '¥' + p.price + ' · 测试支付';
-        right += '<div class="d-info-cell"><div class="d-info-label">资源价格</div><div class="d-info-value">' + priceText + '</div></div>' +
-          '<div class="d-info-cell"><div class="d-info-label">资源分类</div><div class="d-info-value">' + esc(p.category) + '</div></div>' +
-          '<div class="d-info-cell"><div class="d-info-label">当前版本</div><div class="d-info-value">' + esc(p.version) + '</div></div>';
+  function homeHtml() {
+    if (state.homeTab === 'FOLLOW') return followPlaceholderHtml();
+    if (state.homeTab === 'COMMUNITY') {
+      if (state.channelCommunityId) {
+        var c = communityOf(state.channelCommunityId);
+        return '<div class="community-home">' + communityHomeInner(c, false) + '</div>';
       }
-      right += '</div>';
+      return communityFollowHtml();
     }
-
-    if (p.video) {
-      right += '<div class="d-video">' +
-        '<span class="d-video-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>' +
-        '<div><div class="d-video-title">' + esc(p.video.title) + '</div>' +
-        '<div class="d-video-sub">测试视频占位 · ' + esc(p.video.duration) + '</div></div>' +
-        '</div>';
-    }
-
-    right += '<div class="x-divider"></div>';
-
-    // 评论列表
-    right += '<div class="x-comments-title">共 ' + p.comments.length + ' 条评论</div>';
-    if (p.comments.length === 0) {
-      right += '<div class="x-no-comments">还没有评论，来说两句吧。</div>';
-    } else {
-      right += '<div class="x-comments">' + p.comments.map(function (c, idx) {
-        return commentHtml(c, idx);
-      }).join('') + '</div>';
-    }
-
-    // 底部操作栏：输入框 + 点赞 / 收藏 / 评论 / 分享
-    right += '<div class="x-actionbar">' +
-      '<div class="x-input-wrap">' +
-        '<input id="dCommentInput" class="x-input" type="text" maxlength="120" placeholder="说点什么…" autocomplete="off" aria-label="输入评论" data-post-id="' + p.id + '" />' +
-        '<button class="x-send" type="button" hidden data-comment-send="' + p.id + '">发送</button>' +
-      '</div>' +
-      '<button class="x-act' + (liked ? ' liked' : '') + '" type="button" data-detail-like="' + p.id + '" aria-pressed="' + liked + '" aria-label="点赞">' +
-        heartIcon() + '<span>' + formatCount(likes) + '</span>' +
-      '</button>' +
-      '<button class="x-act" type="button" aria-label="收藏">' + starIcon() + '<span>' + formatCount(p.favorites) + '</span></button>' +
-      '<button class="x-act" type="button" aria-label="评论">' + bubbleIcon() + '<span>' + p.comments.length + '</span></button>' +
-      '<button class="x-act" type="button" aria-label="分享">' + shareIcon() + '</button>' +
-      '</div>';
-
-    detailBody.innerHTML = '<div class="d-split">' +
-      '<div class="d-left">' + cover + '</div>' +
-      '<div class="d-right">' + right + '</div>' +
-      '</div>';
+    if (state.discoverTab === 'ZHIHU') return zhihuFeedHtml();
+    return gridHtml(discoverPosts());
   }
 
-  function commentHtml(c, idx) {
-    var time = c.time || formatAge(70 * (idx + 1));
-    var place = c.location || ['山东', '北京', '广东', '浙江', '江苏', '四川'][idx % 6];
-    var likeCount = typeof c.likes === 'number' ? c.likes : (idx * 7 + 2);
-    var replyCount = c.replies ? c.replies.length : 0;
+  function followPlaceholderHtml() {
+    return '<div class="empty-state"><b>关注页 · 内测中</b>' +
+      '网页版演示数据里，关注关系只保存在当前页面。<br>可以去「社区」关注感兴趣的社区，或在帖子详情里关注创作者。' +
+      '<div style="margin-top:16px"><button class="btn btn-orange" data-action="tab-home" data-tab="DISCOVER">去发现页逛逛</button></div></div>';
+  }
 
-    var out = '<div class="x-comment">' +
-      '<span class="avatar" style="background:' + c.color + ';width:34px;height:34px;font-size:13px" aria-hidden="true">' + esc(c.authorName.charAt(0)) + '</span>' +
-      '<div class="x-comment-body">' +
-        '<div class="x-comment-name">' + esc(c.authorName) + '</div>' +
-        '<div class="x-comment-text">' + esc(c.text) + '</div>' +
-        '<div class="x-comment-meta">' +
-          '<span>' + time + '</span><span>' + place + '</span>' +
-          '<span class="x-c-reply">回复</span>' +
-          '<span class="x-c-act">' + heartIcon() + likeCount + '</span>' +
-          (replyCount ? '<span class="x-c-act">' + bubbleIcon() + replyCount + '</span>' : '') +
+  /* ---------------------------------------------------------------------
+   * 社区频道：关注社区
+   * ------------------------------------------------------------------- */
+  function communityFollowHtml() {
+    var joinedList = COMMUNITIES.filter(function (c) { return state.joined[c.id]; });
+    var others = COMMUNITIES.filter(function (c) { return !state.joined[c.id]; });
+    var html = '<div class="community-follow">';
+    html += '<h3 class="section-title">关注社区</h3>';
+    if (!joinedList.length) {
+      html += '<div class="empty-state" style="padding:24px 0">还没有关注任何社区，点击下方社区卡片即可关注。</div>';
+    } else {
+      html += '<div class="comm-grid">';
+      joinedList.forEach(function (c) { html += commCardHtml(c); });
+      html += '</div>';
+    }
+    if (others.length) {
+      html += '<h3 class="section-title" style="margin-top:18px">推荐社区</h3><div class="comm-grid">';
+      others.forEach(function (c) { html += commCardHtml(c); });
+      html += '</div>';
+    }
+    html += '<div class="divider"></div>';
+    html += '<div style="padding-top:12px"><div class="chip-row">';
+    HOT_RANGES.forEach(function (r, i) {
+      html += '<button class="chip' + (state.hotRange === i ? ' active' : '') + '" data-action="set-hot-range" data-range="' + i + '">' + r[0] + '</button>';
+    });
+    html += '</div></div>';
+    html += '<h3 class="section-title red">社区热帖</h3>';
+    html += '<div class="hot-feed">' + hotPostsHtml(null, state.hotRange) + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  function commCardHtml(c) {
+    return '<div class="comm-card" data-action="open-channel-community" data-id="' + c.id + '">' +
+      '<div class="comm-card-top">' + commAvatarHtml(c) +
+        '<div style="min-width:0"><div class="comm-name">' + esc(c.name) + '</div><div class="comm-stats">' + commStatsText(c) + '</div></div>' +
+      '</div>' +
+      '<p class="comm-desc">' + esc(c.description) + '</p>' +
+    '</div>';
+  }
+
+  function hotPostsHtml(cid, rangeIndex) {
+    var limit = HOT_RANGES[rangeIndex][1];
+    var list = allPosts().filter(function (p) {
+      if (p.kind === 'BOUNTY') return false;
+      if (cid && p.communityId !== cid) return false;
+      return ageMinutesOf(p) <= limit || p.id === state.detailPostId;
+    });
+    // 新发布的用户帖在演示数据里 age 很小，自然落在范围内
+    if (!list.length) return '<div class="empty-state" style="padding:28px 0">该时间范围内暂时没有热帖，换个时间范围看看。</div>';
+    list.sort(sortByHot);
+    list = list.slice(0, 12);
+    var html = '';
+    list.forEach(function (p, i) {
+      var comm = communityOf(p.communityId);
+      html += '<div class="hot-post-row" data-action="open-detail" data-id="' + esc(p.id) + '">' +
+        '<span class="num' + (i < 3 ? ' top' : '') + '">' + (i + 1) + '</span>' +
+        '<div class="hot-post-body">' +
+          '<div class="hot-post-title">' + esc(p.title) + '</div>' +
+          '<div class="hot-post-meta"><span>' + esc(comm.name) + '</span><span>❤ ' + formatCount(likesOf(p)) + '</span><span>💬 ' + commentsOf(p).length + '</span><span>🎧 ' + formatCount(viewsOf(p)) + '</span></div>' +
+        '</div>' +
+      '</div>';
+    });
+    return html;
+  }
+
+  /* ---------------------------------------------------------------------
+   * 社区主页
+   * ------------------------------------------------------------------- */
+  function commTabsFor(c) {
+    if (c.id === 'c_all') return [];
+    if (c.id === 'c_zhihu') return [[1, '帖子'], [3, '大集']];
+    return [[0, '精华'], [1, '帖子'], [2, '热门'], [3, '大集']];
+  }
+  function communityHomeInner(c, isOverlay) {
+    var tabs = commTabsFor(c);
+    if (tabs.length && !tabs.some(function (t) { return t[0] === state.commTab; })) state.commTab = 1;
+    var html = '';
+    html += '<div class="comm-head">' + commAvatarHtml(c, 'lg', true) +
+      '<div class="comm-head-info"><div class="comm-name" style="font-size:16px">' + esc(c.name) + '</div>' +
+      '<div class="comm-stats">' + commStatsText(c) + '</div></div>';
+    if (c.id !== 'c_all') {
+      var isZhihu = c.id === 'c_zhihu';
+      var joined = !!state.joined[c.id];
+      html += '<div class="comm-head-actions">' +
+        '<button class="btn ' + (isZhihu ? 'btn-orange' : 'btn-outline' + (joined ? ' joined' : '')) + '" data-action="toggle-join" data-id="' + c.id + '">' +
+          (isZhihu ? (joined ? '已关注' : '关注') : (joined ? '已关注' : '关注')) + '</button>' +
+        '<button class="btn btn-red" data-action="comm-post" data-id="' + c.id + '">发帖</button>' +
+      '</div>';
+    }
+    html += '</div>';
+    html += '<p class="comm-desc-line">' + esc(c.description) + '</p>';
+    if (c.id !== 'c_all') {
+      html += '<div class="rounded-search">' + IC.search +
+        '<input id="commSearchInput" type="search" placeholder="搜索本社区帖子" value="' + esc(state.commSearch) + '" /></div>';
+      html += '<div class="comm-tabs">';
+      tabs.forEach(function (t) {
+        html += '<button class="comm-tab' + (state.commTab === t[0] ? ' active' : '') + '" data-action="set-comm-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      });
+      html += '</div>';
+      if (state.commTab === 2) {
+        html += '<div class="comm-hot-wrap"><div class="chip-row">';
+        HOT_RANGES.forEach(function (r, i) {
+          html += '<button class="chip' + (state.commHotRange === i ? ' active' : '') + '" data-action="set-comm-hot-range" data-range="' + i + '">' + r[0] + '</button>';
+        });
+        html += '</div></div>';
+      }
+      if (state.commTab === 1 && !isZhihu) {
+        html += '<div class="pinned-row"><span class="pinned-tag">置顶</span><span class="pinned-text">社区公告 · ' + esc(c.description) + '</span></div>';
+      }
+    }
+    html += '<div id="commListWrap">' + communityListHtml(c) + '</div>';
+    if (c.id !== 'c_all') {
+      html += '<button class="fab" data-action="comm-post" data-id="' + c.id + '" aria-label="发帖">' + IC.plus + '</button>';
+    }
+    return html;
+  }
+
+  function communityListHtml(c) {
+    var q = state.commSearch.trim().toLowerCase();
+    var list = allPosts().filter(function (p) {
+      if (p.kind === 'BOUNTY') return false;
+      if (c.id !== 'c_all' && p.communityId !== c.id) return false;
+      return true;
+    });
+    var tab = c.id === 'c_all' ? 1 : state.commTab;
+    if (tab === 3) {
+      list = list.filter(function (p) { return p.kind === 'RESOURCE'; });
+    } else if (c.id !== 'c_all' && c.id !== 'c_zhihu') {
+      list = list.filter(function (p) { return p.kind !== 'QUESTION'; });
+    }
+    if (q) {
+      list = list.filter(function (p) {
+        return (p.title + ' ' + p.content + ' ' + (p.tags || []).join(' ')).toLowerCase().indexOf(q) !== -1;
+      });
+    }
+    if (c.id === 'c_all') list.sort(sortByReply);
+    else if (tab === 1) list.sort(sortByReply);
+    else if (tab === 0) list.sort(sortByHot);
+    else if (tab === 2) {
+      var limit = HOT_RANGES[state.commHotRange][1];
+      var fresh = list.filter(function (p) { return ageMinutesOf(p) <= limit; });
+      list = (fresh.length ? fresh : list).sort(sortByHot);
+    } else if (tab === 3) list.sort(sortByReply);
+
+    if (!list.length) {
+      if (q) return '<div class="empty-state"><b>没有找到相关帖子</b>换个关键词试试，或清空搜索框查看全部内容。</div>';
+      return '<div class="empty-state"><b>这里还没有帖子</b>成为第一个发帖的人吧。</div>';
+    }
+    if (c.id === 'c_zhihu' && tab === 1) {
+      return '<div class="zhihu-list" style="padding-top:0">' + list.map(zhihuCardHtml).join('') + '</div>';
+    }
+    var html = '<div class="forum-list">';
+    list.forEach(function (p) { html += forumRowHtml(p, tab === 0); });
+    return html + '</div>';
+  }
+
+  function forumRowHtml(post, showEssence) {
+    var a = authorOf(post);
+    return '<div class="forum-row" data-action="open-detail" data-id="' + esc(post.id) + '">' +
+      '<div class="forum-author">' + avatarHtml(a, 'sm') + '<span class="name">' + esc(a.name) + '</span><span class="time">' + formatAge(ageMinutesOf(post)) + '</span></div>' +
+      '<div class="forum-title-row">' + (showEssence ? '<span class="essence-tag">精华</span>' : '') + '<h3 class="forum-title">' + esc(post.title) + '</h3></div>' +
+      '<p class="forum-excerpt">' + esc(post.content) + '</p>' +
+      '<div class="forum-foot">' +
+        '<span class="forum-stat">' + IC.heart + ' ' + formatCount(likesOf(post)) + '</span>' +
+        '<span class="forum-stat">' + IC.comment + ' ' + commentsOf(post).length + '</span>' +
+        '<span class="forum-stat">' + IC.headset + ' ' + formatCount(viewsOf(post)) + '</span>' +
+        '<span class="forum-last">最后回复 ' + formatAge(lastReplyMinutes(post)) + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------------------------------------------------------------------
+   * 知乎
+   * ------------------------------------------------------------------- */
+  function zhihuCardHtml(post) {
+    var answers = sortedAnswers(post);
+    var ans = answers[0] || { authorName: '瓜条瓜友', authorId: '', color: '#958D82', text: '还没有回答，点击查看问题详情。', likes: 0 };
+    var ansAuthor = AUTHORS[ans.authorId] || { name: ans.authorName || '瓜条瓜友', color: ans.color || '#958D82' };
+    return '<div class="zhihu-card" data-action="open-detail" data-id="' + esc(post.id) + '">' +
+      '<h3 class="zhihu-q-title">' + esc(stripAsk(post.title)) + '</h3>' +
+      '<div class="zhihu-answer-author">' + avatarHtml(ansAuthor, 'sm') + '<span>' + esc(ansAuthor.name) + '</span>' + (ansAuthor.badge ? '<span class="badge-pill">' + esc(ansAuthor.badge) + '</span>' : '') + '</div>' +
+      '<p class="zhihu-excerpt">' + esc(ans.text) + '</p>' +
+      '<div class="zhihu-foot">' +
+        '<span class="zhihu-vote">' + IC.thumbUp + ' ' + formatCount(post.likes || 0) + ' 人赞同了该回答</span>' +
+        '<span>' + answers.length + ' 个回答</span>' +
+        '<span>' + formatCount(viewsOf(post)) + ' 浏览</span>' +
+      '</div>' +
+    '</div>';
+  }
+  function zhihuFeedHtml() {
+    var list = zhihuQuestions();
+    if (!list.length) return '<div class="empty-state"><b>还没有问题</b>知乎社区的问题会显示在这里。</div>';
+    return '<div class="zhihu-list">' + list.map(zhihuCardHtml).join('') + '</div>';
+  }
+
+  /* ---------------------------------------------------------------------
+   * 大集 / 消息 / 我的
+   * ------------------------------------------------------------------- */
+  function marketHtml() {
+    var html = '<div class="market-page">';
+    html += '<div class="market-search">' + IC.search + '<input type="search" placeholder="搜索大集好物" aria-label="搜索大集好物" /></div>';
+    html += '<div class="chip-row market-cats">';
+    MARKET_CATS.forEach(function (cat) {
+      html += '<button class="chip' + (state.marketCat === cat ? ' active' : '') + '" data-action="set-market-cat" data-cat="' + cat + '">' + cat + '</button>';
+    });
+    html += '</div>';
+    html += '<div class="service-grid">';
+    SERVICES.forEach(function (s) {
+      html += '<button class="service-item" data-action="toast" data-msg="大集 · ' + s[1] + '（演示页面，暂未开放）"><span class="service-emoji">' + s[0] + '</span><span>' + s[1] + '</span></button>';
+    });
+    html += '</div>';
+    html += '<div class="market-sub-title"><b>为你推荐</b><span>' + esc(state.marketCat) + ' · 演示商品</span></div>';
+    html += '<div class="goods-waterfall">';
+    GOODS.forEach(function (g) {
+      html += '<div class="goods-card" data-action="toast" data-msg="大集商品为静态演示：' + esc(g.title) + '">' +
+        '<div class="goods-cover" style="background:' + g.bg + '">' + g.emoji + '</div>' +
+        '<div class="goods-title">' + esc(g.title) + '</div>' +
+        '<div class="goods-quote"><span class="goods-price"><small>券后</small>¥' + g.price + '</span><span class="goods-promo">' + g.promo + '</span></div>' +
+        '<div class="goods-extra">' + g.extra + '</div>' +
+        '<div class="goods-sold">' + g.sold + '</div>' +
+      '</div>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+
+  function messagesHtml() {
+    var unread = state.messages.filter(function (m) { return m.unread; }).length;
+    var html = '<div class="messages-page">';
+    html += '<div class="messages-head"><b>消息</b>' +
+      '<button class="mark-read-btn" data-action="mark-all-read"' + (unread ? '' : ' disabled') + '>' + (unread ? '全部已读' : '已全部读完') + '</button></div>';
+    html += '<div style="font-size:12.5px;color:var(--ink-faint);margin-bottom:12px">' + (unread ? '未读 ' + unread + ' 条' : '暂时没有未读消息') + ' · 共 ' + state.messages.length + ' 条</div>';
+    if (!state.messages.length) {
+      html += '<div class="empty-state"><b>暂时没有消息</b>有人回复、点赞或系统通知时，会出现在这里。</div>';
+    } else {
+      state.messages.forEach(function (m) {
+        html += '<div class="msg-card' + (m.unread ? ' unread' : '') + '">' +
+          '<div class="msg-icon-wrap" style="background:' + m.bg + '">' + m.emoji + '</div>' +
+          '<div class="msg-body"><div class="msg-title">' + esc(m.title) + '</div><div class="msg-text">' + esc(m.text) + '</div><div class="msg-time">' + esc(m.time) + '</div></div>' +
+          (m.unread ? '<span class="msg-dot"></span>' : '') +
         '</div>';
+      });
+    }
+    html += '</div>';
+    return html;
+  }
 
-    if (c.replies && c.replies.length) {
-      out += '<div class="x-replies">' + c.replies.map(function (r) {
-        return '<div class="x-reply">' +
-          '<span class="avatar" style="background:' + r.color + ';width:24px;height:24px;font-size:11px" aria-hidden="true">' + esc(r.authorName.charAt(0)) + '</span>' +
-          '<div class="x-reply-body">' +
-            '<div class="x-comment-name">' + esc(r.authorName) + '</div>' +
-            '<div class="x-comment-text">' + esc(r.text) + '</div>' +
+  function profileHtml() {
+    var me = AUTHORS.u_me;
+    var mine = allPosts().filter(function (p) { return p.authorId === 'u_me'; });
+    var received = mine.reduce(function (s, p) { return s + (p.likes || 0) + (p.favorites || 0); }, 0);
+    var tabs = [['NOTES', '帖子'], ['FAVORITES', '收藏'], ['COMMENTS', '评论'], ['HISTORY', '浏览记录'], ['LIKES', '点赞']];
+    var html = '<div class="profile-page">';
+    html += '<div class="profile-banner"></div>';
+    html += '<div class="profile-main">' +
+      '<div class="profile-avatar">' + esc(me.name.slice(0, 1)) + '</div>' +
+      '<div class="profile-name-row"><span class="profile-name">' + esc(me.name) + '</span><span class="badge-pill">' + esc(me.badge) + '</span></div>' +
+      '<div class="profile-id">瓜条号：' + esc(me.handle) + ' · 演示账号</div>' +
+      '<p class="profile-bio">' + esc(me.bio) + '</p>' +
+      '<div class="profile-stats">' +
+        '<div class="profile-stat"><b>' + mine.length + '</b><span>帖子</span></div>' +
+        '<div class="profile-stat"><b>' + me.following + '</b><span>关注</span></div>' +
+        '<div class="profile-stat"><b>' + me.followers + '</b><span>粉丝</span></div>' +
+        '<div class="profile-stat"><b>' + formatCount(received) + '</b><span>获赞与收藏</span></div>' +
+      '</div>' +
+      '<div class="profile-actions"><button class="btn btn-outline" data-action="toast" data-msg="网页版为演示数据，暂不支持编辑资料">编辑资料</button>' +
+      '<button class="btn btn-outline" data-action="nav-view" data-view="messages">消息中心</button></div>' +
+    '</div>';
+    html += '<div class="profile-tabs">';
+    tabs.forEach(function (t) {
+      html += '<button class="profile-tab' + (state.profileTab === t[0] ? ' active' : '') + '" data-action="set-profile-tab" data-tab="' + t[0] + '">' + t[1] + (t[0] !== 'NOTES' ? '<span class="lock">🔒</span>' : '') + '</button>';
+    });
+    html += '</div>';
+    if (state.profileTab === 'NOTES') {
+      var list = mine.slice().sort(sortByNew);
+      if (list.length) html += gridHtml(list);
+      else {
+        html += '<div class="empty-state"><b>还没有发布过帖子</b>分享一条新鲜事，让社区认识你。' +
+          '<div style="margin-top:14px"><button class="btn btn-red" data-action="open-sheet">去发布</button></div></div>';
+      }
+    } else {
+      var emptyMap = {
+        FAVORITES: ['还没有收藏的内容', '遇到喜欢的帖子，点一下收藏就会出现在这里。'],
+        COMMENTS: ['还没有发表评论', '去帖子下面聊两句，评论会出现在这里。'],
+        HISTORY: ['还没有浏览记录', '看过的帖子会出现在这里，方便下次继续阅读。'],
+        LIKES: ['还没有点赞过内容', '遇到好内容，点个赞鼓励一下作者。']
+      };
+      var e = emptyMap[state.profileTab];
+      html += '<div class="empty-state"><b>' + e[0] + '</b>' + e[1] + '<div style="margin-top:14px"><button class="btn btn-outline" data-action="tab-home" data-tab="DISCOVER">去逛逛</button></div></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------------------------------------------------------------------
+   * 发布
+   * ------------------------------------------------------------------- */
+  function sheetHtml() {
+    if (!state.sheetOpen) return '';
+    var cid = state.publishCommunity;
+    var isZhihu = cid === 'c_zhihu';
+    return '<div class="sheet-mask" data-action="close-sheet"><div class="sheet" data-stop="1">' +
+      '<div class="sheet-handle"></div>' +
+      '<button class="sheet-option" data-action="sheet-pick" data-kind="ALBUM">' + IC.image + '<span>从相册选择</span></button>' +
+      '<button class="sheet-option" data-action="sheet-pick" data-kind="CAMERA">' + IC.camera + '<span>相机（拍摄与直播）</span></button>' +
+      '<button class="sheet-option" data-action="sheet-pick" data-kind="TEXT">' + IC.edit + '<span>写文字</span></button>' +
+      '<button class="sheet-option cancel" data-action="close-sheet">取消</button>' +
+    '</div></div>';
+  }
+
+  function composeHtml() {
+    var comms = COMMUNITIES.filter(function (c) { return c.id !== 'c_all'; });
+    var html = '<div class="compose-page">' +
+      '<div class="overlay-topbar"><button class="icon-btn" data-action="compose-cancel">' + IC.close + '</button>' +
+        '<span class="title">发布新内容</span>' +
+        '<button class="publish-btn" data-action="compose-publish">发布</button></div>' +
+      '<div class="compose-body">' +
+        '<input id="composeTitle" class="compose-title-input" type="text" maxlength="40" placeholder="标题（必填）" />' +
+        '<textarea id="composeContent" class="compose-textarea" placeholder="分享你的新鲜事、资源或经验..."></textarea>' +
+        '<div class="compose-label">发布到社区</div><div class="compose-comm-chips">';
+    comms.forEach(function (c) {
+      html += '<button class="chip' + (state.composeCommunity === c.id ? ' active' : '') + '" data-action="set-compose-community" data-id="' + c.id + '">' + esc(c.name) + '</button>';
+    });
+    html += '</div>';
+    if (state.composeCommunity === 'c_zhihu') {
+      html += '<div class="compose-tip">知乎社区发帖需要站长邀请的权限，当前演示账号没有发帖权限，建议选择其他社区。</div>';
+    }
+    html += '<div class="compose-tip">网页版为静态演示：发布的内容只保存在当前页面，刷新后会恢复初始数据，不会上传到任何服务器。</div>';
+    html += '</div></div>';
+    return html;
+  }
+
+  /* ---------------------------------------------------------------------
+   * 帖子详情
+   * ------------------------------------------------------------------- */
+  function detailOverlayHtml(post) {
+    if (post.kind === 'QUESTION') return zhihuDetailOverlayHtml(post);
+    var a = authorOf(post);
+    var comm = communityOf(post.communityId);
+    var liked = !!state.liked[post.id];
+    var faved = !!state.favorites[post.id];
+    var comments = commentsOf(post);
+    var followed = !!state.following[a.id];
+    var tags = (post.tags || []).map(function (t) { return '<span class="detail-tag">#' + esc(t) + '</span>'; }).join('');
+    var html = '<div class="overlay"><div class="detail-page">';
+    html += '<div class="detail-topbar">' +
+      '<button class="icon-btn" data-action="close-detail" aria-label="返回">' + IC.back + '</button>' +
+      '<div class="detail-author-bar">' + avatarHtml(a, 'md') + '<span class="name">' + esc(a.name) + '</span>' + (a.badge ? '<span class="badge-pill">' + esc(a.badge) + '</span>' : '') + '</div>' +
+      '<button class="follow-btn' + (followed ? ' following' : '') + '" data-action="toggle-follow" data-id="' + esc(a.id) + '">' + (followed ? '已关注' : '关注') + '</button>' +
+      '<button class="icon-btn" data-action="toast" data-msg="演示页面：更多操作暂未开放">' + IC.more + '</button>' +
+    '</div>';
+    html += '<div class="detail-scroll" id="detailScroll">';
+    html += GT.coverHtml(post.palette, post.title, 'detail-cover', '');
+    html += '<div class="detail-body">';
+    html += '<h1 class="detail-title">' + esc(post.title) + '</h1>';
+    html += '<p class="detail-content">' + esc(post.content) + '</p>';
+    if (tags) html += '<div class="detail-tags">' + tags + '</div>';
+    if (post.kind === 'RESOURCE') {
+      html += '<div class="detail-resource-card"><div class="res-icon">' + IC.code + '</div>' +
+        '<div><div class="res-title">' + esc(post.mediaLabel || '原创资源文件') + '</div>' +
+        '<div class="res-sub">' + esc(post.category || '原创资源') + ' · ' + esc(post.version || 'v1.0') + ' · 已售 ' + formatCount((post.likes || 0) * 9 + 120) + '</div></div>' +
+        '<div class="res-price">' + (post.price > 0 ? '¥' + post.price : '免费') + '</div></div>';
+    }
+    html += '<div class="related-searches"><div class="rs-title">猜你想搜</div><div class="rs-chips">' +
+      '<button class="rs-chip" data-action="toast" data-msg="演示页面：搜索词推荐暂未开放">#' + esc(comm.name) + '</button>' +
+      '<button class="rs-chip" data-action="toast" data-msg="演示页面：搜索词推荐暂未开放">#瓜条内测</button>' +
+      '<button class="rs-chip" data-action="toast" data-msg="演示页面：搜索词推荐暂未开放">#平板日常</button>' +
+      (post.tags && post.tags[0] ? '<button class="rs-chip" data-action="toast" data-msg="演示页面：搜索词推荐暂未开放">#' + esc(post.tags[0]) + '</button>' : '') +
+    '</div></div>';
+    html += '<div class="detail-community-card" data-action="open-comm-overlay" data-id="' + comm.id + '">' +
+      commAvatarHtml(comm, '', true) +
+      '<div><div class="dc-name">' + esc(comm.name) + '</div><div class="dc-sub">' + commStatsText(comm) + '</div></div>' +
+      '<span class="dc-arrow">' + IC.arrowRight + '</span>' +
+    '</div>';
+    html += '<div class="detail-comments-head"><b>共 ' + comments.length + ' 条评论</b><span>' + formatCount(likesOf(post)) + ' 人觉得很赞</span></div>';
+    if (!comments.length) {
+      html += '<div class="empty-state" style="padding:26px 0"><b>还没有评论</b>来写下第一条内测评论吧。</div>';
+    } else {
+      comments.forEach(function (c, idx) {
+        var cAuthor = AUTHORS[c.authorId] || { name: c.authorName || '瓜条瓜友', color: c.color || '#958D82', badge: '' };
+        var likeKey = post.id + ':' + idx;
+        var cl = (c.likes || 0) + (state.commentLikes[likeKey] ? 1 : 0);
+        html += '<div class="comment-row">' + avatarHtml(cAuthor, 'sm') +
+          '<div class="comment-main">' +
+            '<div class="comment-name"><span>' + esc(cAuthor.name) + '</span>' + (c.authorId === post.authorId ? '<span class="c-author-tag">作者</span>' : '') +
+              (cAuthor.badge ? '<span class="badge-pill">' + esc(cAuthor.badge) + '</span>' : '') +
+              '<span class="c-time">' + (c.mine ? '刚刚' : formatAge(Math.max(1, Math.floor(ageMinutesOf(post) * 0.6)))) + '</span></div>' +
+            '<div class="comment-text">' + esc(c.text) + '</div>' +
+            '<div class="comment-foot"><button data-action="like-comment" data-id="' + esc(likeKey) + '">' + IC.heart + ' ' + cl + '</button>' +
+              '<button data-action="focus-comment">' + IC.comment + ' 回复</button></div>' +
           '</div>' +
         '</div>';
-      }).join('') + '</div>';
+      });
     }
-
-    out += '</div></div>';
-    return out;
+    html += '</div></div>';
+    html += '<div class="detail-actionbar">' +
+      '<input id="commentInput" class="comment-input" type="text" maxlength="200" placeholder="说点什么..." />' +
+      '<button class="detail-action-btn' + (liked ? ' liked' : '') + '" data-action="toggle-like" data-id="' + esc(post.id) + '">' + (liked ? IC.heartFill : IC.heart) + '<span>' + formatCount(likesOf(post)) + '</span></button>' +
+      '<button class="detail-action-btn' + (faved ? ' faved' : '') + '" data-action="toggle-fav" data-id="' + esc(post.id) + '">' + (faved ? IC.starFill : IC.star) + '<span>收藏</span></button>' +
+      '<button class="send-btn" data-action="send-comment" data-id="' + esc(post.id) + '">发送</button>' +
+    '</div>';
+    html += '</div></div>';
+    return html;
   }
 
-  function submitComment(id) {
-    var p = findPost(id);
-    if (!p) return;
-    var input = detailBody.querySelector('#dCommentInput');
-    if (!input) return;
-    var text = (input.value || '').trim();
-    if (!text) { input.focus(); return; }
-    p.comments.push({ authorName: ME.name, color: ME.color, text: text });
-    var keepScroll = detailBody.scrollTop;
-    renderDetail(p);
-    detailBody.scrollTop = keepScroll;
-    var input2 = detailBody.querySelector('#dCommentInput');
-    if (input2) input2.focus();
-  }
-
-  function openDetail(id) {
-    var p = findPost(id);
-    if (!p) return;
-    state.selectedPostId = id;
-    state.lastFocused = document.activeElement;
-    renderDetail(p);
-    overlayEl.hidden = false;
-    detailBody.scrollTop = 0;
-    contentEl.style.overflow = 'hidden';
-    detailClose.focus();
-  }
-
-  function closeDetail() {
-    if (overlayEl.hidden) return;
-    overlayEl.hidden = true;
-    state.selectedPostId = null;
-    contentEl.style.overflow = '';
-    if (state.lastFocused && typeof state.lastFocused.focus === 'function') {
-      try { state.lastFocused.focus(); } catch (err) { /* ignore */ }
+  function zhihuDetailOverlayHtml(post) {
+    var answers = sortedAnswers(post);
+    var qFollowed = !!state.following['q:' + post.id];
+    var html = '<div class="overlay"><div class="detail-page">';
+    html += '<div class="overlay-topbar"><button class="icon-btn" data-action="close-detail" aria-label="返回">' + IC.back + '</button>' +
+      '<span class="title">问题详情</span><button class="icon-btn" data-action="toast" data-msg="演示页面：更多操作暂未开放">' + IC.more + '</button></div>';
+    html += '<div class="detail-scroll" id="detailScroll"><div class="zhihu-detail">';
+    html += '<h1 class="zhihu-detail-question">' + esc(stripAsk(post.title)) + '</h1>';
+    html += '<div class="zhihu-detail-meta">' + answers.length + ' 个回答 · ' + formatCount((post.favorites || 0) * 128 + 260) + ' 人关注 · ' + formatCount(viewsOf(post) + 12000) + ' 浏览</div>';
+    html += '<div class="zhihu-detail-desc">' + esc(post.content) + '</div>';
+    html += '<div class="zhihu-detail-actions">' +
+      '<button class="btn btn-outline' + (qFollowed ? ' joined' : '') + '" style="flex:1;padding:9px 0" data-action="zhihu-follow" data-id="' + esc(post.id) + '">' + (qFollowed ? '已关注问题' : '关注问题') + '</button>' +
+      '<button class="btn btn-orange" style="flex:1;padding:9px 0" data-action="focus-zhihu-answer">写回答</button>' +
+    '</div>';
+    if (!answers.length) {
+      html += '<div class="empty-state"><b>还没有回答</b>写下你的第一个回答吧。</div>';
     }
-    state.lastFocused = null;
-  }
-
-  // -------------------------------------------------------------------------
-  // 事件绑定
-  // -------------------------------------------------------------------------
-
-  homeTabsEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-home-tab]');
-    if (!btn) return;
-    state.destination = 'HOME';
-    state.homeTab = btn.getAttribute('data-home-tab');
-    state.query = '';
-    state.openedCommunity = null;
-    state.commSearch = '';
-    state.commQuery = '';
-    state.commTab = 'posts';
-    syncSearchUi();
-    resetScroll();
-    renderAll();
-  });
-
-  subTabsEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-discover-tab]');
-    if (!btn) return;
-    state.destination = 'HOME';
-    state.homeTab = 'DISCOVER';
-    state.discoverTab = btn.getAttribute('data-discover-tab');
-    state.query = '';
-    syncSearchUi();
-    resetScroll();
-    renderAll();
-  });
-
-  searchInput.addEventListener('input', function () {
-    state.query = searchInput.value.slice(0, 40);
-    if (searchInput.value !== state.query) searchInput.value = state.query;
-    searchClear.hidden = state.query.length === 0;
-    state.destination = 'HOME';
-    resetScroll();
-    topbars.hidden = false;
-    blankPageEl.hidden = true;
-    feedEl.hidden = false;
-    renderFeed();
-    renderBottomBar();
-  });
-
-  searchClear.addEventListener('click', function () {
-    state.query = '';
-    syncSearchUi();
-    resetScroll();
-    renderFeed();
-    searchInput.focus();
-  });
-
-  bottomBar.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-dest]');
-    if (!btn) return;
-    var dest = btn.getAttribute('data-dest');
-    if (dest === state.destination) {
-      state.query = '';
-      syncSearchUi();
-      resetScroll();
-      if (dest === 'HOME') renderFeed();
-      return;
-    }
-    state.destination = dest;
-    state.query = '';
-    syncSearchUi();
-    resetScroll();
-    renderDestination();
-  });
-
-  feedEl.addEventListener('click', function (e) {
-    var openBtn = e.target.closest('[data-community-open]');
-    if (openBtn) {
-      state.openedCommunity = openBtn.getAttribute('data-community-open');
-      state.commQuery = '';
-      state.commTab = 'posts';
-      stopCarousel();
-      renderFeed();
-      var right = document.getElementById('commRight');
-      if (right) right.scrollTop = 0;
-      return;
-    }
-    var tabBtn = e.target.closest('[data-comm-tab]');
-    if (tabBtn) {
-      state.commTab = tabBtn.getAttribute('data-comm-tab');
-      renderFeed();
-      return;
-    }
-    var followBtn = e.target.closest('[data-community-follow]');
-    if (followBtn) {
-      var cid = followBtn.getAttribute('data-community-follow');
-      state.following[cid] = !state.following[cid];
-      renderFeed();
-      return;
-    }
-    var joinBtn = e.target.closest('[data-group-join]');
-    if (joinBtn) {
-      var gid = joinBtn.getAttribute('data-group-join');
-      state.joinedGroups[gid] = !state.joinedGroups[gid];
-      renderFeed();
-      return;
-    }
-    var pubBtn = e.target.closest('[data-community-publish]');
-    if (pubBtn) {
-      state.destination = 'PUBLISH';
-      renderDestination();
-      return;
-    }
-    var groupRow = e.target.closest('[data-group-open]');
-    if (groupRow) {
-      var g = GROUPS.filter(function (item) {
-        return item.id === groupRow.getAttribute('data-group-open');
-      })[0];
-      if (g) {
-        state.commTab = 'groups';
-        state.commQuery = '';
-        state.openedCommunity = g.communityId;
-        stopCarousel();
-        renderFeed();
-      }
-      return;
-    }
-    var postBtn = e.target.closest('[data-post-open]');
-    if (postBtn) {
-      openDetail(postBtn.getAttribute('data-post-open'));
-      return;
-    }
-    var likeBtn = e.target.closest('[data-like]');
-    if (likeBtn) {
-      e.stopPropagation();
-      toggleLike(likeBtn.getAttribute('data-like'));
-      return;
-    }
-    var card = e.target.closest('.card');
-    if (card) openDetail(card.getAttribute('data-id'));
-  });
-
-  feedEl.addEventListener('input', function (e) {
-    var el = e.target;
-    if (el.id === 'leftCommSearch') {
-      state.leftCommQuery = el.value;
-      var list = document.getElementById('leftCommList');
-      var q = el.value.trim().toLowerCase();
-      if (list) {
-        list.innerHTML = COMMUNITY_ORDER.filter(function (id) {
-          return !q || COMMUNITY_META[id].name.toLowerCase().indexOf(q) !== -1;
-        }).map(commRowHtml).join('');
-      }
-      return;
-    }
-    if (el.id === 'leftGroupSearch') {
-      state.leftGroupQuery = el.value;
-      var glist = document.getElementById('leftGroupList');
-      var gq = el.value.trim().toLowerCase();
-      if (glist) {
-        glist.innerHTML = GROUPS.filter(function (g) {
-          return !gq || g.name.toLowerCase().indexOf(gq) !== -1;
-        }).map(groupRowHtml).join('');
-      }
-      return;
-    }
-    if (el.id === 'ccSearch') {
-      state.commSearch = el.value;
-      var grid = document.getElementById('ccRecGrid');
-      if (grid) grid.innerHTML = recGridHtml();
-      if (el.value.trim()) stopCarousel();
-      else startCarousel();
-      return;
-    }
-    if (el.id === 'ciSearch') {
-      state.commQuery = el.value;
-      var body = document.querySelector('.ci-body');
-      if (body && state.openedCommunity) body.innerHTML = ciPostsHtml(state.openedCommunity);
-    }
-  });
-
-  feedEl.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    var card = e.target.closest('.card');
-    if (!card || e.target.closest('[data-like]')) return;
-    e.preventDefault();
-    openDetail(card.getAttribute('data-id'));
-  });
-
-  detailBody.addEventListener('click', function (e) {
-    var likeBtn = e.target.closest('[data-detail-like]');
-    if (likeBtn) {
-      toggleLike(likeBtn.getAttribute('data-detail-like'));
-      return;
-    }
-    var sendBtn = e.target.closest('[data-comment-send]');
-    if (sendBtn) submitComment(sendBtn.getAttribute('data-comment-send'));
-  });
-
-  detailBody.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter') return;
-    var input = e.target.closest('#dCommentInput');
-    if (!input) return;
-    e.preventDefault();
-    submitComment(input.getAttribute('data-post-id') || state.selectedPostId);
-  });
-
-  detailBody.addEventListener('input', function (e) {
-    var input = e.target.closest('#dCommentInput');
-    if (!input) return;
-    var bar = input.closest('.x-input-wrap');
-    var send = bar && bar.querySelector('[data-comment-send]');
-    if (send) send.hidden = !input.value.trim();
-  });
-
-  detailClose.addEventListener('click', closeDetail);
-
-  overlayEl.addEventListener('click', function (e) {
-    if (e.target === overlayEl) closeDetail();
-  });
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeDetail();
-  });
-
-  // 列表上滑隐藏二级标签，回到顶部重新显示
-  var scrollTicking = false;
-  contentEl.addEventListener('scroll', function () {
-    if (scrollTicking) return;
-    scrollTicking = true;
-    window.requestAnimationFrame(function () {
-      scrollTicking = false;
-      var shouldHide = contentEl.scrollTop > 16;
-      if (shouldHide !== state.subbarHidden) {
-        state.subbarHidden = shouldHide;
-        subbarEl.classList.toggle('hidden', shouldHide);
-      }
+    answers.forEach(function (ans, idx) {
+      var a = AUTHORS[ans.authorId] || { name: ans.authorName || '瓜条瓜友', color: ans.color || '#958D82', badge: '' };
+      var vKey = post.id + ':' + idx;
+      var voted = !!state.voted[vKey];
+      var author = authorOf(post);
+      var dateStr = formatDateTime(post.createdAt - (idx * 36 + 10) * 60000);
+      html += '<div class="zhihu-answer-item">' +
+        '<div class="zhihu-answer-head">' + avatarHtml(a, 'md') +
+          '<div class="info"><div class="an">' + esc(a.name) + '</div><div class="ab">' + esc(a.badge || '瓜条答主') + ' · ' + esc(a.handle || '') + '</div></div>' +
+          (a.name !== author.name ? '<button class="follow-btn' + (state.following[ans.authorId] ? ' following' : '') + '" data-action="toggle-follow" data-id="' + esc(ans.authorId) + '">' + (state.following[ans.authorId] ? '已关注' : '关注') + '</button>' : '') +
+        '</div>' +
+        '<p class="zhihu-answer-text">' + esc(ans.text) + '</p>' +
+        '<div class="zhihu-answer-foot">' +
+          '<button class="zhihu-vote-btn' + (voted ? ' voted' : '') + '" data-action="zhihu-vote" data-key="' + esc(vKey) + '">' + IC.thumbUp + ' ' + ((ans.likes || 0) + (voted ? 1 : 0)) + ' 人赞同了该回答</button>' +
+          '<span>' + esc(dateStr) + ' · 瓜条</span>' +
+        '</div>' +
+      '</div>';
     });
-  }, { passive: true });
-
-  // -------------------------------------------------------------------------
-  // 启动
-  // -------------------------------------------------------------------------
-
-  renderAll();
-
-  // 支持 #p=帖子ID 直接打开详情（方便分享与联调）
-  var hashMatch = /^#p=(.+)$/.exec(window.location.hash || '');
-  if (hashMatch) {
-    var deepLinkPost = findPost(decodeURIComponent(hashMatch[1]));
-    if (deepLinkPost) openDetail(deepLinkPost.id);
+    html += '<div style="font-size:12px;color:var(--ink-faint);text-align:center;padding:18px 0 4px">演示数据 · 仅展示内测问答与回答</div>';
+    html += '</div></div>';
+    html += '<div class="detail-actionbar">' +
+      '<input id="zhihuAnswerInput" class="comment-input" type="text" maxlength="500" placeholder="写回答..." />' +
+      '<button class="send-btn" data-action="zhihu-answer-submit" data-id="' + esc(post.id) + '">发布回答</button>' +
+    '</div>';
+    html += '</div></div>';
+    return html;
   }
-})();
 
+  function commOverlayHtml() {
+    if (!state.openedCommunityId) return '';
+    var c = communityOf(state.openedCommunityId);
+    return '<div class="overlay fade"><div class="overlay-topbar">' +
+      '<button class="icon-btn" data-action="close-comm-overlay" aria-label="返回">' + IC.back + '</button>' +
+      '<span class="title">' + esc(c.name) + '</span>' + '<span style="width:38px"></span></div>' +
+      '<div class="overlay-scroll" id="commOverlayScroll"><div class="community-home">' + communityHomeInner(c, true) + '</div></div></div>';
+  }
+
+  /* ---------------------------------------------------------------------
+   * 搜索页
+   * ------------------------------------------------------------------- */
+  function searchResultsHtml() {
+    var q = state.searchQuery.trim().toLowerCase();
+    if (!q) {
+      var sugg = ['平板', '模板', '羊毛', '手写笔记', '桌面布置', '效率', '胶片'];
+      return '<div class="search-suggest"><b>搜索建议</b><div class="suggest-chips">' +
+        sugg.map(function (s) { return '<button class="suggest-chip" data-action="suggest-search" data-q="' + s + '">' + s + '</button>'; }).join('') +
+      '</div></div>';
+    }
+    var list = allPosts().filter(function (p) {
+      if (p.kind === 'BOUNTY') return false;
+      var comm = communityOf(p.communityId);
+      var a = authorOf(p);
+      var hay = (p.title + ' ' + p.content + ' ' + (p.tags || []).join(' ') + ' ' + comm.name + ' ' + a.name).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    }).sort(sortByHot);
+    if (!list.length) {
+      return '<div class="search-empty">没有找到与“' + esc(state.searchQuery.trim()) + '”相关的内容<br>换个关键词试试吧</div>';
+    }
+    var html = '<div style="padding:10px 16px 0;font-size:12px;color:var(--ink-faint)">找到 ' + list.length + ' 条相关内容</div><div class="search-result-list">';
+    list.forEach(function (p) {
+      var comm = communityOf(p.communityId);
+      var a = authorOf(p);
+      html += '<div class="search-result-row" data-action="open-detail" data-id="' + esc(p.id) + '">' +
+        '<div class="search-result-title">' + esc(p.title) + '</div>' +
+        '<div class="search-result-meta"><span>' + esc(comm.name) + '</span><span>' + esc(a.name) + '</span><span>❤ ' + formatCount(likesOf(p)) + '</span><span>' + (p.kind === 'QUESTION' ? '问答' : p.kind === 'RESOURCE' ? '资源' : '帖子') + '</span></div>' +
+      '</div>';
+    });
+    return html + '</div>';
+  }
+  function searchOverlayHtml() {
+    if (!state.searchOpen) return '';
+    return '<div class="overlay fade"><div class="search-bar-row">' +
+      '<input id="searchInput" class="search-bar-input" type="search" placeholder="搜索帖子、话题、社区" value="' + esc(state.searchQuery) + '" />' +
+      '<button class="search-cancel" data-action="close-search">取消</button></div>' +
+      '<div class="overlay-scroll" id="searchResults">' + searchResultsHtml() + '</div></div>';
+  }
+
+  /* ---------------------------------------------------------------------
+   * 渲染
+   * ------------------------------------------------------------------- */
+  function pageHtml() {
+    switch (state.view) {
+      case 'market': return marketHtml();
+      case 'messages': return messagesHtml();
+      case 'profile': return profileHtml();
+      case 'publish': return composeHtml();
+      default: return homeHtml();
+    }
+  }
+
+  function overlayHtml() {
+    var html = '';
+    var detailHtml = '';
+    if (state.detailPostId) {
+      var p = getPost(state.detailPostId);
+      if (p) detailHtml = detailOverlayHtml(p);
+    }
+    var commHtml = state.openedCommunityId ? commOverlayHtml() : '';
+    if (state.openedCommunityId && state.commOverlayOnTop) html = detailHtml + commHtml;
+    else html = commHtml + detailHtml;
+    html += searchOverlayHtml();
+    html += sheetHtml();
+    return html;
+  }
+
+  function render(opts) {
+    opts = opts || {};
+    var key = pageKey();
+    elTop.innerHTML = topHtml();
+    elContent.innerHTML = pageHtml();
+    var targetScroll = opts.resetScroll ? 0 : (scrollPos[key] || 0);
+    elContent.scrollTop = targetScroll;
+    if (opts.resetScroll) scrollPos[key] = 0;
+    elBottom.className = 'bottombar' + (bottomHidden() ? ' hidden' : '');
+    elBottom.innerHTML = bottomHtml();
+    elOverlays.innerHTML = overlayHtml();
+    var ds = document.getElementById('detailScroll');
+    if (ds) ds.scrollTop = opts.resetDetail ? 0 : detailScrollPos;
+    if (opts.resetDetail) detailScrollPos = 0;
+    var cos = document.getElementById('commOverlayScroll');
+    if (cos) cos.scrollTop = opts.resetComm ? 0 : commOverlayPos;
+    if (opts.resetComm) commOverlayPos = 0;
+    lastY = elContent.scrollTop;
+    if (opts.focus) {
+      var f = document.querySelector(opts.focus);
+      if (f) { try { f.focus(); if (f.setSelectionRange && f.value) f.setSelectionRange(f.value.length, f.value.length); } catch (err) {} }
+    }
+  }
+
+  function closeSubbar() {
+    state.subbarHidden = false;
+    var sb = document.getElementById('subbar');
+    if (sb) sb.classList.remove('collapsed');
+  }
+
+  /* ---------------------------------------------------------------------
+   * 事件：点击
+   * ------------------------------------------------------------------- */
+  document.addEventListener('click', function (e) {
+    var stopEl = e.target.closest('[data-stop]');
+    var actEl = e.target.closest('[data-action]');
+    if (!actEl) return;
+    if (stopEl && actEl !== stopEl && !stopEl.contains(actEl)) return;
+    var action = actEl.dataset.action;
+
+    if (action === 'tab-home') {
+      var tab = actEl.dataset.tab;
+      if (state.view !== 'home') { state.view = 'home'; }
+      if (tab === 'COMMUNITY' && state.homeTab === 'COMMUNITY') state.channelCommunityId = null;
+      else if (state.homeTab !== tab) state.channelCommunityId = null;
+      state.homeTab = tab;
+      closeSubbar();
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'tab-discover') {
+      state.view = 'home';
+      state.homeTab = 'DISCOVER';
+      state.channelCommunityId = null;
+      state.discoverTab = actEl.dataset.tab;
+      closeSubbar();
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'nav-view') {
+      var v = actEl.dataset.view;
+      if (v === 'home') {
+        if (state.view === 'home') {
+          state.homeTab = 'DISCOVER';
+          state.channelCommunityId = null;
+          closeSubbar();
+          render({ resetScroll: true });
+        } else {
+          state.view = 'home';
+          closeSubbar();
+          render({ resetScroll: true });
+        }
+        return;
+      }
+      state.view = v;
+      closeSubbar();
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'open-search') {
+      state.searchOpen = true;
+      state.searchQuery = '';
+      render({ focus: '#searchInput' });
+      return;
+    }
+    if (action === 'close-search') {
+      state.searchOpen = false;
+      render();
+      return;
+    }
+    if (action === 'suggest-search') {
+      state.searchQuery = actEl.dataset.q;
+      var si = document.getElementById('searchInput');
+      if (si) { si.value = state.searchQuery; si.focus(); }
+      var sr = document.getElementById('searchResults');
+      if (sr) sr.innerHTML = searchResultsHtml();
+      return;
+    }
+    if (action === 'set-hot-range') {
+      state.hotRange = Number(actEl.dataset.range) || 0;
+      render();
+      return;
+    }
+    if (action === 'open-channel-community') {
+      var cid = actEl.dataset.id;
+      state.homeTab = 'COMMUNITY';
+      state.channelCommunityId = cid;
+      state.commTab = 1;
+      state.commSearch = '';
+      closeSubbar();
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'set-comm-tab') {
+      state.commTab = Number(actEl.dataset.tab);
+      state.commHotRange = 0;
+      render();
+      return;
+    }
+    if (action === 'set-comm-hot-range') {
+      state.commHotRange = Number(actEl.dataset.range) || 0;
+      render();
+      return;
+    }
+    if (action === 'toggle-join') {
+      var jid = actEl.dataset.id;
+      state.joined[jid] = !state.joined[jid];
+      toast(state.joined[jid] ? '已关注「' + communityOf(jid).name + '」' : '已取消关注「' + communityOf(jid).name + '」');
+      render();
+      return;
+    }
+    if (action === 'comm-post') {
+      var pcid = actEl.dataset.id;
+      if (pcid === 'c_zhihu') { toast('您未获取发帖权限，请联系客服申请。'); return; }
+      state.publishCommunity = pcid;
+      state.sheetOpen = true;
+      render();
+      return;
+    }
+    if (action === 'open-detail') {
+      var id = actEl.dataset.id;
+      if (!id) return;
+      state.detailPostId = id;
+      state.searchOpen = false;
+      state.commOverlayOnTop = false;
+      detailScrollPos = 0;
+      render({ resetDetail: true });
+      return;
+    }
+    if (action === 'close-detail') {
+      state.detailPostId = null;
+      state.commOverlayOnTop = !!state.openedCommunityId;
+      detailScrollPos = 0;
+      render({ resetDetail: true });
+      return;
+    }
+    if (action === 'open-comm-overlay') {
+      var ocid = actEl.dataset.id;
+      state.openedCommunityId = ocid;
+      state.openedFromDetail = true;
+      state.commOverlayOnTop = true;
+      state.commTab = 1;
+      state.commSearch = '';
+      state.commHotRange = 0;
+      commOverlayPos = 0;
+      render({ resetComm: true });
+      return;
+    }
+    if (action === 'close-comm-overlay') {
+      state.openedCommunityId = null;
+      state.openedFromDetail = false;
+      state.commOverlayOnTop = false;
+      commOverlayPos = 0;
+      render({ resetComm: true });
+      return;
+    }
+    if (action === 'toggle-like') {
+      var lid = actEl.dataset.id;
+      state.liked[lid] = !state.liked[lid];
+      render();
+      return;
+    }
+    if (action === 'toggle-fav') {
+      var fid = actEl.dataset.id;
+      state.favorites[fid] = !state.favorites[fid];
+      toast(state.favorites[fid] ? '已收藏' : '已取消收藏');
+      render();
+      return;
+    }
+    if (action === 'toggle-follow') {
+      var auid = actEl.dataset.id;
+      state.following[auid] = !state.following[auid];
+      var aname = (AUTHORS[auid] && AUTHORS[auid].name) || '该用户';
+      toast(state.following[auid] ? '已关注 ' + aname : '已取消关注 ' + aname);
+      render();
+      return;
+    }
+    if (action === 'send-comment') {
+      var pid = actEl.dataset.id;
+      var input = document.getElementById('commentInput');
+      var text = input ? input.value.trim() : '';
+      if (!text) { toast('先写点评论内容吧'); if (input) input.focus(); return; }
+      if (!state.commentsAdded[pid]) state.commentsAdded[pid] = [];
+      var me = AUTHORS.u_me;
+      state.commentsAdded[pid].push({ authorId: 'u_me', authorName: me.name, color: me.color, text: text, likes: 0, mine: true });
+      toast('评论已发送（演示）');
+      var post = getPost(pid);
+      if (post) post.likes = post.likes || 0;
+      render();
+      var ds = document.getElementById('detailScroll');
+      if (ds) { detailScrollPos = ds.scrollHeight; ds.scrollTop = ds.scrollHeight; }
+      return;
+    }
+    if (action === 'focus-comment') {
+      var ci = document.getElementById('commentInput');
+      if (ci) ci.focus();
+      return;
+    }
+    if (action === 'like-comment') {
+      var key = actEl.dataset.id;
+      state.commentLikes[key] = !state.commentLikes[key];
+      render();
+      return;
+    }
+    if (action === 'zhihu-vote') {
+      var vk = actEl.dataset.key;
+      state.voted[vk] = !state.voted[vk];
+      render();
+      return;
+    }
+    if (action === 'zhihu-follow') {
+      var qid = actEl.dataset.id;
+      state.following['q:' + qid] = !state.following['q:' + qid];
+      toast(state.following['q:' + qid] ? '已关注该问题' : '已取消关注');
+      render();
+      return;
+    }
+    if (action === 'focus-zhihu-answer') {
+      var zi = document.getElementById('zhihuAnswerInput');
+      if (zi) zi.focus();
+      return;
+    }
+    if (action === 'zhihu-answer-submit') {
+      var zpid = actEl.dataset.id;
+      var zin = document.getElementById('zhihuAnswerInput');
+      var ztext = zin ? zin.value.trim() : '';
+      if (!ztext) { toast('先写下你的回答吧'); if (zin) zin.focus(); return; }
+      if (!state.commentsAdded[zpid]) state.commentsAdded[zpid] = [];
+      var me2 = AUTHORS.u_me;
+      state.commentsAdded[zpid].push({ authorId: 'u_me', authorName: me2.name, color: me2.color, text: ztext, likes: 1, mine: true });
+      toast('回答已发布（演示）');
+      render();
+      var ds2 = document.getElementById('detailScroll');
+      if (ds2) { detailScrollPos = ds2.scrollHeight; ds2.scrollTop = ds2.scrollHeight; }
+      return;
+    }
+    if (action === 'open-sheet') {
+      state.publishCommunity = 'c_resource';
+      state.sheetOpen = true;
+      render();
+      return;
+    }
+    if (action === 'close-sheet') {
+      state.sheetOpen = false;
+      render();
+      return;
+    }
+    if (action === 'sheet-pick') {
+      state.sheetOpen = false;
+      state.composeCommunity = state.publishCommunity === 'c_all' || state.publishCommunity === 'c_zhihu' ? 'c_resource' : state.publishCommunity;
+      state.view = 'publish';
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'compose-cancel') {
+      state.view = 'home';
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'set-compose-community') {
+      state.composeCommunity = actEl.dataset.id;
+      render();
+      return;
+    }
+    if (action === 'compose-publish') {
+      var titleEl = document.getElementById('composeTitle');
+      var contentEl = document.getElementById('composeContent');
+      var title = titleEl ? titleEl.value.trim() : '';
+      var content = contentEl ? contentEl.value.trim() : '';
+      if (!title) { toast('给帖子起个标题吧'); if (titleEl) titleEl.focus(); return; }
+      if (!content) { toast('正文内容不能为空'); if (contentEl) contentEl.focus(); return; }
+      if (state.composeCommunity === 'c_zhihu') {
+        toast('您未获取发帖权限，请联系客服申请。');
+        return;
+      }
+      var newPost = {
+        id: 'u_' + Date.now(),
+        kind: state.composeCommunity === 'c_wool' ? 'IMAGE_TEXT' : 'IMAGE_TEXT',
+        communityId: state.composeCommunity,
+        authorId: 'u_me',
+        title: title,
+        content: content,
+        tags: ['瓜条内测'],
+        palette: Math.floor(Math.random() * 8),
+        likes: 0,
+        favorites: 0,
+        comments: [],
+        hotScore: 99999,
+        createdAt: Date.now()
+      };
+      state.userPosts.unshift(newPost);
+      state.view = 'home';
+      state.homeTab = 'DISCOVER';
+      state.discoverTab = 'RECOMMEND';
+      state.channelCommunityId = null;
+      closeSubbar();
+      toast('发布成功（演示数据仅保存在当前页面）');
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'set-market-cat') {
+      state.marketCat = actEl.dataset.cat;
+      render();
+      return;
+    }
+    if (action === 'set-profile-tab') {
+      var pt = actEl.dataset.tab;
+      if (pt !== 'NOTES') { toast('内测阶段暂未开放该功能'); return; }
+      state.profileTab = pt;
+      render();
+      return;
+    }
+    if (action === 'mark-all-read') {
+      var hadUnread = state.messages.some(function (m) { return m.unread; });
+      state.messages.forEach(function (m) { m.unread = false; });
+      if (hadUnread) toast('已全部标为已读');
+      render();
+      return;
+    }
+    if (action === 'toast') {
+      toast(actEl.dataset.msg || '演示页面：该功能暂未开放');
+      return;
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+   * 事件：输入
+   * ------------------------------------------------------------------- */
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'searchInput') {
+      state.searchQuery = e.target.value;
+      var sr = document.getElementById('searchResults');
+      if (sr) sr.innerHTML = searchResultsHtml();
+      return;
+    }
+    if (e.target.id === 'commSearchInput') {
+      state.commSearch = e.target.value;
+      var cid = (state.openedCommunityId && state.commOverlayOnTop) ? state.openedCommunityId : state.channelCommunityId;
+      var root = (state.openedCommunityId && state.commOverlayOnTop) ? document.getElementById('commOverlayScroll') : elContent;
+      var wrap = root ? root.querySelector('#commListWrap') : null;
+      if (cid && wrap) wrap.innerHTML = communityListHtml(communityOf(cid));
+      return;
+    }
+  });
+
+  /* 回车发送评论 / 回答 / 搜索 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'commentInput') {
+      e.preventDefault();
+      var btn = document.querySelector('.detail-actionbar .send-btn[data-action="send-comment"]');
+      if (btn) btn.click();
+    } else if (e.target.id === 'zhihuAnswerInput') {
+      e.preventDefault();
+      var zbtn = document.querySelector('.detail-actionbar .send-btn[data-action="zhihu-answer-submit"]');
+      if (zbtn) zbtn.click();
+    } else if (e.target.id === 'searchInput') {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+   * 滚动：二级标签上滑收起、回顶显示 + 滚动位置记忆
+   * ------------------------------------------------------------------- */
+  function onScroll(e) {
+    var t = e.target;
+    if (t === elContent) {
+      var y = elContent.scrollTop;
+      scrollPos[pageKey()] = y;
+      var sb = document.getElementById('subbar');
+      if (sb) {
+        if (y > 40 && y > lastY + 2) {
+          if (!sb.classList.contains('collapsed')) { sb.classList.add('collapsed'); state.subbarHidden = true; }
+        } else if (y <= 8 || y < lastY - 6) {
+          if (sb.classList.contains('collapsed')) { sb.classList.remove('collapsed'); state.subbarHidden = false; }
+        }
+      }
+      lastY = y;
+    } else if (t && t.id === 'detailScroll') {
+      detailScrollPos = t.scrollTop;
+    } else if (t && t.id === 'commOverlayScroll') {
+      commOverlayPos = t.scrollTop;
+    }
+  }
+  document.addEventListener('scroll', onScroll, true);
+
+  /* ---------------------------------------------------------------------
+   * 启动
+   * ------------------------------------------------------------------- */
+  render();
+  window.__GUATIAO__ = { state: state, render: render, openDetail: function (id) { state.detailPostId = id; render({ resetDetail: true }); } };
+})();
