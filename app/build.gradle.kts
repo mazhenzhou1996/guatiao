@@ -4,8 +4,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 正式签名：把 keystore.properties 放在项目根目录（已加入 .gitignore，切勿提交）：
+// storeFile=/path/to/guatiao.jks
+// storePassword=...
+// keyAlias=...
+// keyPassword=...
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = java.util.Properties()
+val hasReleaseSigning = keystorePropsFile.exists()
+if (hasReleaseSigning) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+}
+
 // 版本号只在这里维护一处
-val appVersionName = "2.0.0"
+val appVersionName = "2.1.0"
 
 android {
     namespace = "com.tablet.community"
@@ -16,11 +28,22 @@ android {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
+        versionCode = 21
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
         buildConfigField("String", "API_BASE", "\"https://guatiao-api.onrender.com\"")
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -29,7 +52,11 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -62,12 +89,22 @@ android {
     }
 }
 
-// 安装包副本：瓜条-v2.0.0.apk（不带 debug 字样），保留原 app-debug.apk 不重命名，
+// 安装包副本：瓜条-v2.1.0.apk（不带 debug 字样），保留原 app-debug.apk 不重命名，
 // 避免在 AGP 仍在写文件时改名导致产物损坏。
 tasks.matching { it.name == "assembleDebug" }.configureEach {
     doLast {
         val outDir = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
         val apk = File(outDir, "app-debug.apk")
+        if (apk.exists()) {
+            apk.copyTo(File(outDir, "瓜条-v$appVersionName.apk"), overwrite = true)
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doLast {
+        val outDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+        val apk = File(outDir, "app-release.apk")
         if (apk.exists()) {
             apk.copyTo(File(outDir, "瓜条-v$appVersionName.apk"), overwrite = true)
         }

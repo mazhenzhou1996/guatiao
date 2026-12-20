@@ -4,11 +4,10 @@
 
 ## 下载安装包
 
-- **安卓安装包 v1.0.1（约 17MB）**：[瓜条-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)
+- **当前源码版本 v2.1.0**（联网版）：尚未发布安装包。发布前请先按 [修复与发布说明](修复与发布说明.md) 部署后端、生成 Gradle Wrapper 并用正式签名打包。
+- 历史版本 v1.0.1（离线演示版，约 17MB）：[瓜条-v1.0.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v1.0.1/guatiao-v1.0.1.apk)，包名为 `com.tablet.community.debug`，与正式包共存；该版本无后端、无登录。
 - 全部版本：[GitHub Releases](https://github.com/mazhenzhou1996/guatiao/releases)
-- 在线网页版（横屏）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
-
-安装说明：下载 APK 后允许「安装未知来源应用」即可安装；包名为 `com.tablet.community.debug`，可与正式包共存。
+- 在线网页版（横屏，静态演示数据，不与 App 同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 当前功能
 
@@ -55,4 +54,4 @@ $env:JAVA_HOME = '<你的 JDK 17 路径>'
 gradle.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
-安装包产物：`app/build/outputs/apk/debug/瓜条-v1.0.1.apk`。版本号在 `app/build.gradle.kts` 的 `appVersionName` 统一维护，文件名随版本号自动生成，不带 debug 字样。
+安装包产物：debug 在 `app/build/outputs/apk/debug/`，正式包在 `app/build/outputs/apk/release/瓜条-v<版本号>.apk`（需先配置 `keystore.properties` 正式签名，见修复与发布说明）。版本号在 `app/build.gradle.kts` 的 `appVersionName` 统一维护。

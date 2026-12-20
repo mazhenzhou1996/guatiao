@@ -58,5 +58,6 @@ sealed interface CommunityAction {
 
     data class MarkMessageRead(val messageId: String) : CommunityAction
     data object MarkAllMessagesRead : CommunityAction
+    /** 仅供本地单元测试；联网版 UI/ViewModel 不得暴露此动作，服务端也会拒绝重置共享状态。 */
     data object ResetTestData : CommunityAction
 }

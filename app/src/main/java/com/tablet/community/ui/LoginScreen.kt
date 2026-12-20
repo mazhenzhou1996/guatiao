@@ -106,7 +106,7 @@ fun LoginScreen(vm: CommunityViewModel) {
                 Spacer(Modifier.height(14.dp))
                 AuthField(value = displayName, label = "昵称（可选）", onValue = { displayName = it })
                 Spacer(Modifier.height(14.dp))
-                AuthField(value = password, label = "密码（至少 6 位）", password = true, onValue = { password = it })
+                AuthField(value = password, label = "密码（至少 8 位）", password = true, onValue = { password = it })
             } else {
                 AuthField(value = username, label = "账号", onValue = { username = it })
                 Spacer(Modifier.height(14.dp))
@@ -148,6 +148,12 @@ fun LoginScreen(vm: CommunityViewModel) {
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "邀请码由站长发放，请勿在公网随意传播",
+                color = Color(0xFFA8A29C),
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "注册或登录即代表同意《用户协议》与《隐私政策》",
                 color = Color(0xFFA8A29C),
                 fontSize = 12.sp
             )

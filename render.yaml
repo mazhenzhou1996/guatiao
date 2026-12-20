@@ -12,12 +12,28 @@ services:
       - key: NODE_VERSION
         value: "20"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: guatiao-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_TOKEN
-        sync: false
+        generateValue: true
+      # 在 Render 控制台填写新的私有邀请码（多个用英文逗号分隔），不要写进仓库。
+      # 曾经公开的旧邀请码会在启动时自动撤销（除非在此显式重新填入）。
       - key: INVITE_CODES
-        value: GUATIAO-VIP
+        sync: false
       - key: INVITE_MAX_USES
         value: "100"
+      - key: CORS_ORIGIN
+        value: "https://mazhenzhou1996.github.io"
+      # 数据库 TLS 证书校验默认开启；只有数据库证书无法校验时才设为 "false"。
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "true"
+
+databases:
+  - name: guatiao-db
+    plan: free
+    region: singapore
+    databaseName: guatiao
+    user: guatiao

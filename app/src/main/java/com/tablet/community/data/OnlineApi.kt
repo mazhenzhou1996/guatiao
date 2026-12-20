@@ -31,6 +31,16 @@ data class RemoteNotification(
 
 class ApiException(message: String) : Exception(message)
 
+/** 服务端状态快照：version 用于乐观锁，上传时必须回传 baseVersion。 */
+data class StateSnapshot(
+    val state: AppState?,
+    val version: Long
+)
+
+/** 其他设备已先更新：携带服务端最新状态，调用方应刷新并提示用户重试。 */
+class StateConflictException(val snapshot: StateSnapshot) :
+    Exception("社区数据已被其他设备更新")
+
 class SessionStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("guatiao_session_v1", Context.MODE_PRIVATE)
@@ -62,7 +72,7 @@ object OnlineApi {
     private val gson = Gson()
     private val base: String get() = BuildConfig.API_BASE.trimEnd('/')
 
-    private fun request(method: String, path: String, token: String?, body: String?): String {
+    private fun requestRaw(method: String, path: String, token: String?, body: String?): Pair<Int, String> {
         val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15000
@@ -83,20 +93,35 @@ object OnlineApi {
             val text = stream?.use { input ->
                 BufferedReader(input.reader(Charsets.UTF_8)).readText()
             } ?: ""
-            if (code !in 200..299) {
-                val msg = runCatching {
-                    JsonParser.parseString(text).asJsonObject.get("error")?.asString
-                }.getOrNull() ?: "网络请求失败（$code）"
-                throw ApiException(msg)
-            }
-            return text
-        } catch (e: ApiException) {
-            throw e
+            return code to text
         } catch (e: Exception) {
             throw ApiException("无法连接服务器，请检查网络后重试")
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun request(method: String, path: String, token: String?, body: String?): String {
+        val (code, text) = requestRaw(method, path, token, body)
+        if (code !in 200..299) {
+            val msg = runCatching {
+                JsonParser.parseString(text).asJsonObject.get("error")?.asString
+            }.getOrNull() ?: "网络请求失败（$code）"
+            throw ApiException(msg)
+        }
+        return text
+    }
+
+    private fun parseSnapshot(text: String): StateSnapshot {
+        val obj = JsonParser.parseString(text).asJsonObject
+        val stateEl = obj.get("state")
+        val state = if (stateEl == null || stateEl.isJsonNull) {
+            null
+        } else {
+            gson.fromJson(stateEl, AppState::class.java)
+        }
+        val version = obj.get("version")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+        return StateSnapshot(state, version)
     }
 
     private fun parseSession(text: String): Session {
@@ -131,22 +156,28 @@ object OnlineApi {
     }
 
     @Throws(ApiException::class)
-    fun fetchState(token: String): AppState? {
-        val text = request("GET", "/api/state", token, null)
-        val obj = JsonParser.parseString(text).asJsonObject
-        val stateEl = obj.get("state")
-        if (stateEl == null || stateEl.isJsonNull) return null
-        return gson.fromJson(stateEl, AppState::class.java)
+    fun fetchState(token: String): StateSnapshot {
+        return parseSnapshot(request("GET", "/api/state", token, null))
     }
 
-    @Throws(ApiException::class)
-    fun pushState(token: String, state: AppState): AppState? {
-        val body = gson.toJson(mapOf("state" to state))
-        val text = request("PUT", "/api/state", token, body)
-        val obj = JsonParser.parseString(text).asJsonObject
-        val stateEl = obj.get("state")
-        if (stateEl == null || stateEl.isJsonNull) return null
-        return gson.fromJson(stateEl, AppState::class.java)
+    /**
+     * 上传状态必须携带读取时的 baseVersion。服务端版本已变化时抛
+     * [StateConflictException]，绝不静默覆盖其他设备的数据。
+     */
+    @Throws(ApiException::class, StateConflictException::class)
+    fun pushState(token: String, state: AppState, baseVersion: Long): StateSnapshot {
+        val body = gson.toJson(mapOf("state" to state, "baseVersion" to baseVersion))
+        val (code, text) = requestRaw("PUT", "/api/state", token, body)
+        if (code == 409) {
+            throw StateConflictException(parseSnapshot(text))
+        }
+        if (code !in 200..299) {
+            val msg = runCatching {
+                JsonParser.parseString(text).asJsonObject.get("error")?.asString
+            }.getOrNull() ?: "网络请求失败（$code）"
+            throw ApiException(msg)
+        }
+        return parseSnapshot(text)
     }
 
     @Throws(ApiException::class)

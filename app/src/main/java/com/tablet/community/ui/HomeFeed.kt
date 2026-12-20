@@ -153,7 +153,7 @@ fun HomeFeedScreen(
                     vm.homeTab == HomeTab.COMMUNITY -> Triple(
                         Icons.Rounded.Explore,
                         "还没有社区",
-                        "社区列表为空时请恢复内测数据。"
+                        "社区列表为空，请稍后重试或联系管理员。"
                     )
                     vm.homeTab == HomeTab.FOLLOW -> Triple(
                         Icons.Rounded.Explore,

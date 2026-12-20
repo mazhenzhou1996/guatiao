@@ -145,7 +145,23 @@ fun ProfileScreen(vm: CommunityViewModel) {
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("瓜条号：27720686870", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                        Text(
+                            "瓜条号：${vm.currentSession?.username ?: me.handle}",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            text = "退出登录",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .clickable { vm.logout() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
                     }
                 }
             }

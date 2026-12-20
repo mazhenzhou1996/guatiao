@@ -187,7 +187,7 @@ private fun RecommendFeed(vm: CommunityViewModel, modifier: Modifier = Modifier)
                 EmptyState(
                     icon = Icons.Rounded.Explore,
                     title = "还没有内容",
-                    body = "点击左侧「发布」写下第一条内测内容，或恢复内测初始数据。"
+                    body = "点击左侧「发布」写下第一条内容。"
                 )
             }
         } else {

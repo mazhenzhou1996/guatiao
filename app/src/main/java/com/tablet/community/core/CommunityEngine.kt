@@ -454,7 +454,7 @@ class CommunityEngine {
             return fail(state, "该投稿已处理（${submission.status.label}），无法采纳")
         }
         if (state.wallet.frozen < bounty.reward) {
-            return fail(state, "冻结瓜子账目异常，无法结算，请重置内测数据")
+            return fail(state, "冻结瓜子账目异常，无法结算，请联系管理员")
         }
 
         val gen = IdGen(state.nextSeq)
@@ -551,7 +551,7 @@ class CommunityEngine {
         if (bounty.publisherId != ME_ID) return fail(state, "只有悬赏发布者可以撤回悬赏")
         if (bounty.status != BountyStatus.OPEN) return fail(state, "仅征集中的悬赏可以撤回退回")
         if (state.wallet.frozen < bounty.reward) {
-            return fail(state, "冻结瓜子账目异常，无法退回，请重置内测数据")
+            return fail(state, "冻结瓜子账目异常，无法退回，请联系管理员")
         }
 
         val gen = IdGen(state.nextSeq)
@@ -858,7 +858,9 @@ class CommunityEngine {
 
         fun next(prefix: String): String {
             seq += 1
-            return "${prefix}_$seq"
+            // 带上用户 ID 与随机段，避免多用户/多设备用同一 nextSeq 时撞 ID。
+            val random = java.util.UUID.randomUUID().toString().replace("-", "").take(10)
+            return "${prefix}_${ME_ID}_${seq}_$random"
         }
     }
 }

@@ -27,6 +27,8 @@ import com.tablet.community.data.PushHelper
 import com.tablet.community.data.RemoteNotification
 import com.tablet.community.data.Session
 import com.tablet.community.data.SessionStore
+import com.tablet.community.data.StateConflictException
+import com.tablet.community.data.StateSnapshot
 import com.tablet.community.core.ME_ID
 import java.time.Clock
 import java.time.LocalDate
@@ -65,13 +67,21 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         private set
 
     private val syncLock = Any()
-    private var syncRunning = false
+    /** 服务端状态版本号（乐观锁）；上传时作为 baseVersion 回传。 */
+    private var stateVersion: Long = 0L
+    /** 本地有尚未成功上传的变更；为 true 时轮询不得用服务器旧状态覆盖本地。 */
+    private var syncDirty = false
+    private var pendingSnapshot: AppState? = null
+    private var syncWorkerRunning = false
+    /** 轮询代次：退出登录/切换账号时递增，旧轮询线程自动退出。 */
+    private var pollGeneration = 0
+    private var pollingToken: String? = null
 
     init {
         if (savedSession != null) {
             refreshFromServer()
             primePush(savedSession)
-            startPolling()
+            startPolling(savedSession)
         }
     }
 
@@ -112,40 +122,56 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun applyServerSnapshot(session: Session, snapshot: StateSnapshot) {
+        val remote = snapshot.state ?: return
+        OnlineApi.postMain {
+            val dirty = synchronized(syncLock) { syncDirty }
+            if (currentSession?.token == session.token && !dirty) {
+                state = remote
+                synchronized(syncLock) { stateVersion = snapshot.version }
+                store.save(remote)
+            }
+        }
+    }
+
     private fun refreshFromServer() {
         val session = currentSession ?: return
         OnlineApi.background({
             try {
-                val remote = OnlineApi.fetchState(session.token)
-                if (remote != null) {
-                    OnlineApi.postMain {
-                        if (currentSession?.token == session.token) {
-                            state = remote
-                            store.save(remote)
-                        }
-                    }
-                }
+                applyServerSnapshot(session, OnlineApi.fetchState(session.token))
             } catch (_: Exception) {
             }
         })
     }
 
-    private fun startPolling() {
+    private fun startPolling(session: Session) {
+        val generation = synchronized(syncLock) {
+            if (pollingToken == session.token) return
+            pollingToken = session.token
+            pollGeneration += 1
+            pollGeneration
+        }
         Thread {
-            while (true) {
+            var running = true
+            while (running) {
                 try {
-                    Thread.sleep(8000)
-                    val session = currentSession ?: continue
-                    val busy = synchronized(syncLock) { syncRunning }
-                    if (busy) continue
-                    val remote = OnlineApi.fetchState(session.token)
-                    if (remote != null) {
-                        OnlineApi.postMain {
-                            val stillBusy = synchronized(syncLock) { syncRunning }
-                            if (currentSession?.token == session.token && !stillBusy) {
-                                state = remote
-                                store.save(remote)
-                            }
+                    Thread.sleep(15000)
+                    val stillCurrent = synchronized(syncLock) {
+                        generation == pollGeneration && pollingToken == session.token
+                    }
+                    if (!stillCurrent || currentSession?.token != session.token) {
+                        running = false
+                        break
+                    }
+                    val dirty = synchronized(syncLock) { syncDirty }
+                    if (dirty) {
+                        // 有未同步变更时先重试上传，绝不用服务器状态覆盖本地。
+                        retryPendingPush()
+                    } else {
+                        val snapshot = OnlineApi.fetchState(session.token)
+                        val knownVersion = synchronized(syncLock) { stateVersion }
+                        if (snapshot.version != knownVersion) {
+                            applyServerSnapshot(session, snapshot)
                         }
                     }
                     pollPush(session)
@@ -155,25 +181,118 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         }.apply { isDaemon = true; name = "guatiao-poll" }.start()
     }
 
-    /** 每次本地状态变更后延迟上传到服务器（合并并发请求）。 */
+    private fun stopPolling() {
+        synchronized(syncLock) {
+            pollGeneration += 1
+            pollingToken = null
+        }
+    }
+
+    override fun onCleared() {
+        stopPolling()
+        super.onCleared()
+    }
+
+    /** 每次本地状态变更后延迟上传；并发变更只保留最新快照，绝不丢弃。 */
     private fun schedulePush() {
         val session = currentSession ?: return
-        val snapshot = state
+        synchronized(syncLock) {
+            pendingSnapshot = state
+            syncDirty = true
+        }
+        startSyncWorker(session)
+    }
+
+    private fun retryPendingPush() {
+        val session = currentSession ?: return
+        val hasPending = synchronized(syncLock) { syncDirty && pendingSnapshot != null }
+        if (hasPending) startSyncWorker(session)
+    }
+
+    private fun startSyncWorker(session: Session) {
+        synchronized(syncLock) {
+            if (syncWorkerRunning) return
+            syncWorkerRunning = true
+        }
         OnlineApi.background({
+            var lastAttempted: AppState? = null
             try {
                 Thread.sleep(700)
-                synchronized(syncLock) {
-                    if (syncRunning) return@background
-                    syncRunning = true
-                }
-                try {
-                    val merged = OnlineApi.pushState(session.token, snapshot)
-                    if (merged != null) store.save(merged)
-                } finally {
-                    synchronized(syncLock) { syncRunning = false }
+                while (true) {
+                    if (currentSession?.token != session.token) return@background
+                    val work = synchronized(syncLock) {
+                        val pending = pendingSnapshot
+                        if (!syncDirty || pending == null) null else pending to stateVersion
+                    } ?: return@background
+                    val snapshot = work.first
+                    lastAttempted = snapshot
+                    val baseVersion = work.second
+                    var attempt = 0
+                    var pushed = false
+                    while (!pushed) {
+                        try {
+                            val merged = OnlineApi.pushState(session.token, snapshot, baseVersion)
+                            synchronized(syncLock) {
+                                stateVersion = merged.version
+                                if (pendingSnapshot == snapshot) {
+                                    pendingSnapshot = null
+                                    syncDirty = false
+                                }
+                            }
+                            val mergedState = merged.state
+                            if (mergedState != null) {
+                                store.save(mergedState)
+                                OnlineApi.postMain {
+                                    val dirty = synchronized(syncLock) { syncDirty }
+                                    if (currentSession?.token == session.token && !dirty) {
+                                        state = mergedState
+                                    }
+                                }
+                            }
+                            pushed = true
+                        } catch (e: StateConflictException) {
+                            synchronized(syncLock) {
+                                pendingSnapshot = null
+                                syncDirty = false
+                                stateVersion = e.snapshot.version
+                            }
+                            val serverState = e.snapshot.state
+                            if (serverState != null) {
+                                store.save(serverState)
+                                OnlineApi.postMain {
+                                    if (currentSession?.token == session.token) {
+                                        state = serverState
+                                        notify("社区数据已被其他设备更新，刚才的操作未同步，请重试")
+                                    }
+                                }
+                            }
+                            return@background
+                        } catch (e: Exception) {
+                            attempt += 1
+                            if (attempt >= 3) {
+                                OnlineApi.postMain {
+                                    if (currentSession?.token == session.token) {
+                                        notify("同步失败，联网后会自动重试")
+                                    }
+                                }
+                                return@background
+                            }
+                            Thread.sleep(2000L * attempt)
+                        }
+                    }
+                    // 若上传期间又有新变更，继续上传最新快照。
+                    val more = synchronized(syncLock) { syncDirty && pendingSnapshot != null }
+                    if (!more) return@background
                 }
             } catch (_: Exception) {
-                synchronized(syncLock) { syncRunning = false }
+            } finally {
+                val restart = synchronized(syncLock) {
+                    syncWorkerRunning = false
+                    syncDirty && pendingSnapshot != null &&
+                        pendingSnapshot != lastAttempted &&
+                        currentSession?.token == session.token
+                }
+                if (restart) startSyncWorker(session)
             }
         })
     }
@@ -184,6 +303,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun register(inviteCode: String, username: String, password: String, displayName: String) {
         if (authBusy) return
+        if (password.length < 8) {
+            authError = "密码至少 8 位"
+            return
+        }
         authBusy = true
         authError = null
         OnlineApi.background({
@@ -206,11 +329,16 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                     joinedCommunityIds = local.communities.map { it.id }.toSet()
                 )
                 val remote = OnlineApi.fetchState(session.token)
-                val chosen = when {
-                    remote != null -> remote
-                    else -> OnlineApi.pushState(session.token, seeded) ?: seeded
+                val chosen = if (remote.state != null) {
+                    remote
+                } else {
+                    try {
+                        OnlineApi.pushState(session.token, seeded, remote.version)
+                    } catch (e: StateConflictException) {
+                        e.snapshot
+                    }
                 }
-                OnlineApi.postMain { finishLogin(session, chosen) }
+                OnlineApi.postMain { finishLogin(session, chosen, seeded) }
             } catch (e: ApiException) {
                 OnlineApi.postMain { authBusy = false; authError = e.message }
             } catch (e: Exception) {
@@ -239,14 +367,20 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                     isTestData = false
                 )
                 val local = state
-                val chosen = remote ?: OnlineApi.pushState(
-                    session.token,
-                    local.copy(
-                        users = local.users.filter { it.id != session.userId } + profile,
-                        joinedCommunityIds = local.communities.map { it.id }.toSet()
-                    )
-                ) ?: local
-                OnlineApi.postMain { finishLogin(session, chosen) }
+                val seeded = local.copy(
+                    users = local.users.filter { it.id != session.userId } + profile,
+                    joinedCommunityIds = local.communities.map { it.id }.toSet()
+                )
+                val chosen = if (remote.state != null) {
+                    remote
+                } else {
+                    try {
+                        OnlineApi.pushState(session.token, seeded, remote.version)
+                    } catch (e: StateConflictException) {
+                        e.snapshot
+                    }
+                }
+                OnlineApi.postMain { finishLogin(session, chosen, seeded) }
             } catch (e: ApiException) {
                 OnlineApi.postMain { authBusy = false; authError = e.message }
             } catch (e: Exception) {
@@ -255,12 +389,18 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         })
     }
 
-    private fun finishLogin(session: Session, remote: AppState) {
+    private fun finishLogin(session: Session, snapshot: StateSnapshot, fallback: AppState) {
         ME_ID = session.userId
         sessionStore.save(session)
         currentSession = session
-        state = remote
-        store.save(remote)
+        val resolved = snapshot.state ?: fallback
+        state = resolved
+        synchronized(syncLock) {
+            stateVersion = snapshot.version
+            pendingSnapshot = null
+            syncDirty = false
+        }
+        store.save(resolved)
         authBusy = false
         authError = null
         needLogin = false
@@ -271,17 +411,31 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         openedCommunityId = null
         channelCommunityId = null
         primePush(session)
-        startPolling()
+        startPolling(session)
     }
 
     fun logout() {
+        stopPolling()
         sessionStore.clear()
+        store.clear()
+        PushHelper.clear(getApplication())
+        synchronized(syncLock) {
+            stateVersion = 0L
+            pendingSnapshot = null
+            syncDirty = false
+        }
         currentSession = null
         ME_ID = "u_me"
+        // 清掉上一账号的本地状态，避免同设备换账号时数据串号。
+        state = SeedData.seed(clock.millis(), LocalDate.now(clock))
+        publishDraft = defaultDraft()
         needLogin = true
         authError = null
         destination = AppDestination.HOME
         selectedDetail = null
+        openedCommunityId = null
+        channelCommunityId = null
+        searchQuery = ""
     }
 
     fun clearAuthError() {
@@ -664,14 +818,4 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun resetTestData() {
-        val result = execute(CommunityAction.ResetTestData)
-        if (!result.ok) return
-        destination = AppDestination.HOME
-        homeTab = HomeTab.DISCOVER
-        discoverTab = DiscoverTab.RECOMMEND
-        selectedDetail = null
-        searchQuery = ""
-        publishDraft = defaultDraft()
-    }
 }

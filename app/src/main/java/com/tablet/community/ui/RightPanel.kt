@@ -472,7 +472,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
             EmptyState(
                 icon = Icons.Rounded.Info,
                 title = "这条内容不存在",
-                body = "可能已在「恢复内测初始数据」后被清除，回到列表选择其他内容。"
+                body = "该内容可能已被删除，回到列表选择其他内容。"
             )
         }
         return
@@ -2104,7 +2104,7 @@ private fun MessagesGuidePanel(vm: CommunityViewModel) {
 
         NoticeCard(
             title = "当前消息概况",
-            body = "共 ${messages.size} 条内测消息，其中未读 ${vm.state.unreadMessageCount()} 条。全部消息均为本地测试数据，恢复初始数据后会重置为种子状态。",
+            body = "共 ${messages.size} 条消息，其中未读 ${vm.state.unreadMessageCount()} 条。",
             icon = Icons.Rounded.Info,
             background = OrangeSoft.copy(alpha = 0.72f),
             foreground = OrangeDeep
@@ -2288,7 +2288,7 @@ private fun BoundaryPanel(vm: CommunityViewModel) {
             RuleLine("瓜子", "可用 ${state.wallet.balance}、冻结 ${state.wallet.frozen}、总额 ${state.wallet.total}；账本 ${state.ledger.size} 笔测试流水。")
             RuleLine("交易与评价", "${state.purchases.size} 个已购/已领取记录、${state.reviews.size} 条资源评价；均带 TEST 订单号与凭证。")
             RuleLine("消息与账号", "${state.messages.size} 条消息（未读 ${state.unreadMessageCount()}）；关注 ${state.followedUserIds.size} 人、已加入 ${state.joinedCommunityIds.size} 个社群。")
-            RuleLine("重置方式", "在「我的 → 我的内容」底部点击「恢复初始数据」，二次确认后重置为种子测试数据。")
+            RuleLine("数据重置", "联网版不提供普通用户重置共享数据的入口，避免误删全站内容。")
         }
     }
 }
