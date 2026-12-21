@@ -48,7 +48,7 @@ const BODY_LIMIT = 2 * 1024 * 1024;
 const LATEST_APP_VERSION = {
   versionName: process.env.LATEST_APP_VERSION || "2.1.9",
   versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 30),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk",
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.1.9.apk",
   notes: process.env.LATEST_APP_NOTES || "「我-帖子」中的帖子卡片右下角新增红色删除图标，点击确认后删除帖子并同步服务端。",
 };
 
