@@ -935,6 +935,16 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     ) =
         execute(CommunityAction.AddComment(postId, content, replyToAuthor, parentId))
 
+    /** 删除帖子：本地立即移除并同步服务端墓碑，关闭当前详情。 */
+    fun deletePost(postId: String): Boolean {
+        val result = execute(CommunityAction.DeletePost(postId))
+        if (result.ok) {
+            if (selectedDetail?.id == postId) selectedDetail = null
+            if (zhihuDetailPostId == postId) zhihuDetailPostId = null
+        }
+        return result.ok
+    }
+
     // ------------------------------------------------------------------
     // 悬赏 / 资源 / 瓜子 / 消息 / 重置
     // ------------------------------------------------------------------

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -497,6 +498,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     val firstMedia = post.media.firstOrNull()
     var mediaSheetOpen by remember(post.id) { mutableStateOf(false) }
     var actionComment by remember(post.id) { mutableStateOf<Comment?>(null) }
+    var showDeleteConfirm by remember(post.id) { mutableStateOf(false) }
     var favoritedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
     var dislikedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
     var collectTip by remember(post.id) { mutableStateOf<String?>(null) }
@@ -1274,6 +1276,50 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                 Spacer(Modifier.width(26.dp))
                 contentPane(Modifier.weight(0.60f).fillMaxHeight())
             }
+        }
+
+        // 帖子右下角悬浮删除按钮：红色，点击弹出确认框。
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = if (portrait) 14.dp else 28.dp,
+                    bottom = if (composerExpanded) 186.dp else if (portrait) 66.dp else 58.dp
+                )
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xFFE23A2E))
+                .clickable { showDeleteConfirm = true }
+                .padding(horizontal = 16.dp, vertical = 9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "删除帖子",
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "删除",
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        if (showDeleteConfirm) {
+            ConfirmDialog(
+                title = "删除帖子",
+                body = "确定要删除这条帖子吗？删除后无法恢复。",
+                confirmText = "删除",
+                confirmColor = Color(0xFFE23A2E),
+                onConfirm = {
+                    showDeleteConfirm = false
+                    vm.deletePost(post.id)
+                },
+                onDismiss = { showDeleteConfirm = false }
+            )
         }
 
         if (mediaSheetOpen) {

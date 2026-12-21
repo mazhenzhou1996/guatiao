@@ -24,7 +24,9 @@ class CommunityStore(context: Context) {
         val parsed = runCatching { gson.fromJson(json, AppState::class.java) }.getOrNull() ?: return null
         if (parsed.schemaVersion != SCHEMA_VERSION) return null
         // 防御性校验：没有任何种子结构的数据视为损坏，重新写入种子数据。
-        if (parsed.communities.isEmpty() || parsed.posts.isEmpty() || parsed.wallet.balance < 0) return null
+        // 用户主动删除唯一帖子后帖子列表允许为空，只要墓碑已记录该帖 id。
+        val survivingDeleted = SeedData.SURVIVING_POST_ID in parsed.deletedPostIds.toSet()
+        if (parsed.communities.isEmpty() || (parsed.posts.isEmpty() && !survivingDeleted) || parsed.wallet.balance < 0) return null
         // 迁移：社区精简为「吃瓜 / 资源 / 羊毛」，旧社区的内容并入资源社区。
         val migrated = migrateCommunities(parsed)
         // 迁移：早期种子数据里已经用到 p_2001 之类的 id，若自增游标落后就会生成重复 id，

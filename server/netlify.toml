@@ -17,7 +17,13 @@
   force = true
 
 [[redirects]]
+  from = "/guatiao-v2.1.8.apk"
+  to = "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.8/guatiao-v2.1.8.apk"
+  status = 302
+  force = true
+
+[[redirects]]
   from = "/"
-  to = "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.7/guatiao-v2.1.7.apk"
+  to = "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.8/guatiao-v2.1.8.apk"
   status = 302
   force = true

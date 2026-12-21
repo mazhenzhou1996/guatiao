@@ -302,7 +302,9 @@ data class AppState(
     val followedUserIds: Set<String> = emptySet(),
     val joinedCommunityIds: Set<String> = emptySet(),
     val nextSeq: Long = 1000L,
-    val isTestData: Boolean = true
+    val isTestData: Boolean = true,
+    /** 已删除帖子的墓碑 id，用于同步时通知服务端永久删除并防止旧缓存回传复活。 */
+    val deletedPostIds: List<String> = emptyList()
 ) {
     fun user(id: String): UserProfile? = users.firstOrNull { it.id == id }
     fun community(id: String): Community? = communities.firstOrNull { it.id == id }

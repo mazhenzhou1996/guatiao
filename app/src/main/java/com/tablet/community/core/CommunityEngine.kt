@@ -30,6 +30,7 @@ class CommunityEngine {
         is CommunityAction.AddComment -> addComment(state, action, now)
         is CommunityAction.ToggleCommentLike -> toggleCommentLike(state, action)
         is CommunityAction.Publish -> publish(state, action.draft, now)
+        is CommunityAction.DeletePost -> deletePost(state, action)
         is CommunityAction.SubmitBounty -> submitBounty(state, action, now)
         is CommunityAction.AdoptSubmission -> adoptSubmission(state, action, now)
         is CommunityAction.ReturnSubmission -> returnSubmission(state, action, now)
@@ -153,6 +154,26 @@ class CommunityEngine {
         )
         val newState = state.copy(posts = state.posts.map { if (it.id == post.id) updatedPost else it })
         return success(newState, if (liked) "已赞这条评论" else "已取消评论点赞")
+    }
+
+    /** 删除帖子及其关联悬赏/资源/订单/评价/消息，并记录墓碑 id 供服务端同步永久删除。 */
+    private fun deletePost(state: AppState, action: CommunityAction.DeletePost): EngineResult {
+        val post = state.post(action.postId) ?: return fail(state, "帖子不存在")
+        val removedResourceIds = state.resources.filter { it.postId == post.id }.map { it.id }.toSet()
+        val removedBountyIds = state.bounties.filter { it.postId == post.id }.map { it.id }
+        val newDeletedIds = (state.deletedPostIds + post.id + removedBountyIds + removedResourceIds).distinct()
+        val newState = state.copy(
+            posts = state.posts.filterNot { it.id == post.id },
+            bounties = state.bounties.filterNot { it.postId == post.id },
+            resources = state.resources.filterNot { it.postId == post.id },
+            purchases = state.purchases.filterNot { it.resourceId in removedResourceIds },
+            reviews = state.reviews.filterNot { it.resourceId in removedResourceIds },
+            messages = state.messages.filterNot {
+                it.targetType == TargetType.POST && it.targetId == post.id
+            },
+            deletedPostIds = newDeletedIds
+        )
+        return success(newState, "帖子已删除")
     }
 
     // ---------------------------------------------------------------------

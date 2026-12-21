@@ -135,14 +135,21 @@ object SeedData {
 
     /** 删除除「如何办理移动大流量卡」以外的全部帖子（含测试帖、静态演示帖）及关联资源/悬赏/订单/评价。 */
     fun retainOnlySurvivingPost(state: AppState, now: Long): AppState {
-        val existing = state.posts.firstOrNull {
+        val deletedIds = state.deletedPostIds.toSet()
+        val survivingDeleted = SURVIVING_POST_ID in deletedIds
+        val existing = if (survivingDeleted) null else state.posts.firstOrNull {
             it.id == SURVIVING_POST_ID || it.title == SURVIVING_POST_TITLE
         }
-        val kept = existing ?: survivingPost(now)
-        val keptIds = setOf(kept.id)
+        val kept = when {
+            survivingDeleted -> null
+            existing != null -> existing
+            else -> survivingPost(now)
+        }
+        val keptPosts = if (kept == null) emptyList() else listOf(kept)
+        val keptIds = keptPosts.map { it.id }.toSet()
         val resourceIds = state.resources.filter { it.postId in keptIds }.map { it.id }.toSet()
-        val needsAuthor = existing == null || state.users.none { it.id == kept.authorId }
-        val users = if (needsAuthor && kept.authorId !in state.users.map { it.id }) {
+        val needsAuthor = kept != null && (existing == null || state.users.none { it.id == kept.authorId })
+        val users = if (needsAuthor && kept != null && kept.authorId !in state.users.map { it.id }) {
             state.users + UserProfile(
                 id = kept.authorId,
                 name = kept.authorName,
@@ -154,7 +161,7 @@ object SeedData {
         } else state.users
         return state.copy(
             users = users,
-            posts = listOf(kept),
+            posts = keptPosts,
             bounties = state.bounties.filter { it.postId in keptIds },
             resources = state.resources.filter { it.postId in keptIds },
             purchases = state.purchases.filter { it.resourceId in resourceIds },

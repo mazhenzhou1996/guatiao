@@ -411,6 +411,9 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   const account = accountInfo(rawAccount);
   const tombstones = new Set([
     ...(oldShared && Array.isArray(oldShared.deletedPostIds) ? oldShared.deletedPostIds : []),
+    ...(proposedStateRaw && Array.isArray(proposedStateRaw.deletedPostIds)
+      ? proposedStateRaw.deletedPostIds.filter((id) => typeof id === "string" && id.length > 0)
+      : []),
   ]);
   // 已删除的测试帖/演示帖及关联内容不再接受旧客户端回传，直接忽略。
   const proposedState = tombstones.size ? {
@@ -442,6 +445,13 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   const oldResources = mapById(asArray(old.resources ?? [], "old.resources"), "old.resources");
   const oldPurchases = mapById(asArray(old.purchases ?? [], "old.purchases"), "old.purchases");
   const oldReviews = mapById(asArray(old.reviews ?? [], "old.reviews"), "old.reviews");
+  // 删除帖子时连带清理与已删帖子关联的悬赏 / 资源，以及资源的购买和评价。
+  const deletedResourceIds = new Set(
+    (old.resources ?? []).filter((r) => r && (tombstones.has(r.id) || tombstones.has(r.postId))).map((r) => r.id)
+  );
+  const deletedBountyIds = new Set(
+    (old.bounties ?? []).filter((b) => b && (tombstones.has(b.id) || tombstones.has(b.postId))).map((b) => b.id)
+  );
 
   const allOldIds = new Set([
     ...oldCommunities.keys(), ...oldUsers.keys(), ...oldPosts.keys(), ...oldBounties.keys(),
@@ -572,6 +582,7 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   // 既有帖子：核心字段保留旧值，只合并本人新评论与点赞/收藏增量。
   const mergedPosts = [];
   for (const oldPost of old.posts) {
+    if (tombstones.has(oldPost.id)) continue;
     const post = clone(oldPost);
     const proposedPost = proposedPosts.get(oldPost.id);
     const oldComments = mapById(asArray(oldPost.comments ?? [], "old.comments"), "old.comments");
@@ -759,7 +770,9 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   }
   if (newReviews.length > 20) fail(400, "单次上传新评价过多");
 
-  const mergedResources = (old.resources ?? []).map((resource) => {
+  const mergedResources = (old.resources ?? [])
+    .filter((resource) => resource && !deletedResourceIds.has(resource.id))
+    .map((resource) => {
     const kept = clone(resource);
     kept.salesCount = (Number.isInteger(resource.salesCount) ? resource.salesCount : 0)
       + newPurchases.filter((p) => p.resourceId === resource.id).length;
@@ -775,6 +788,7 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   const mergedBounties = [];
   let newSubmissionCount = 0;
   for (const oldBounty of old.bounties ?? []) {
+    if (deletedBountyIds.has(oldBounty.id)) continue;
     const bounty = clone(oldBounty);
     const proposedBounty = proposedBounties.get(oldBounty.id);
     const oldSubmissions = mapById(asArray(oldBounty.submissions ?? [], "old.submissions"), "old.submissions");
@@ -1028,8 +1042,15 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
     posts: mergedPostList,
     bounties: mergedBountyList,
     resources: mergedResourceList,
-    purchases: [...newPurchases, ...(old.purchases ?? []).map((p) => clone(p))],
-    reviews: [...newReviews, ...(old.reviews ?? []).map((r) => clone(r))],
+    purchases: [
+      ...newPurchases,
+      ...(old.purchases ?? []).filter((p) => p && !deletedResourceIds.has(p.resourceId)).map((p) => clone(p)),
+    ],
+    reviews: [
+      ...newReviews,
+      ...(old.reviews ?? []).filter((r) => r && !deletedResourceIds.has(r.resourceId)).map((r) => clone(r)),
+    ],
+    deletedPostIds: [...tombstones],
     wallet: defaultOverlay().wallet,
     ledger: [],
     messages: [],

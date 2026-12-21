@@ -37,6 +37,7 @@ sealed interface CommunityAction {
 
     data class ToggleCommentLike(val postId: String, val commentId: String) : CommunityAction
     data class Publish(val draft: PublishDraft) : CommunityAction
+    data class DeletePost(val postId: String) : CommunityAction
 
     data class SubmitBounty(
         val bountyId: String,
