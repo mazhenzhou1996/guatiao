@@ -55,7 +55,7 @@ const LATEST_APP_VERSION = {
 // 内容清理：全站只保留这一条帖子，其余测试帖与静态演示帖移入删除墓碑，防止旧客户端回传复活。
 const SURVIVING_POST_ID = "p_u_785e6092dd_4001_f6f9986abc";
 const SURVIVING_POST_TITLE = "如何办理移动大流量卡？";
-const CONTENT_RESET_VERSION = 1;
+const CONTENT_RESET_VERSION = 2;
 
 if (!DATABASE_URL) {
   console.error("DATABASE_URL is required");
