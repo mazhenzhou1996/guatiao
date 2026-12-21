@@ -1,4 +1,5 @@
 [build]
+  command = "node fetch-apk.mjs"
   publish = "public"
 
 [functions]
@@ -23,13 +24,7 @@
   force = true
 
 [[redirects]]
-  from = "/guatiao-v2.1.9.apk"
-  to = "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk"
-  status = 302
-  force = true
-
-[[redirects]]
   from = "/"
-  to = "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk"
+  to = "/guatiao-v2.1.9.apk"
   status = 302
   force = true
