@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Edit
@@ -291,7 +292,7 @@ fun ProfileScreen(vm: CommunityViewModel) {
                             onClick = { vm.navigateTo(AppDestination.PUBLISH) }
                         )
                     } else {
-                        ProfilePostGrid(vm = vm, posts = myPosts)
+                        ProfilePostGrid(vm = vm, posts = myPosts, showDelete = true)
                     }
                 }
                 ProfileTab.COMMENTS -> {
@@ -447,7 +448,7 @@ private fun ProfileEmptyState(
 }
 
 @Composable
-private fun ProfilePostGrid(vm: CommunityViewModel, posts: List<Post>) {
+private fun ProfilePostGrid(vm: CommunityViewModel, posts: List<Post>, showDelete: Boolean = false) {
     // 个人主页的帖子 / 收藏 / 赞过：左图右文的横向卡片（右侧上标题，下方观看/点赞/回复/收藏）
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -455,80 +456,124 @@ private fun ProfilePostGrid(vm: CommunityViewModel, posts: List<Post>) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         lazyItems(posts, key = { it.id }) { post ->
-            ProfilePostRow(vm = vm, post = post)
+            ProfilePostRow(vm = vm, post = post, showDelete = showDelete)
         }
     }
 }
 
 @Composable
-private fun ProfilePostRow(vm: CommunityViewModel, post: Post) {
+private fun ProfilePostRow(vm: CommunityViewModel, post: Post, showDelete: Boolean = false) {
     val state = vm.state
     val firstMedia = post.media.firstOrNull()
     val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT && firstMedia != null
+    var showDeleteConfirm by remember(post.id) { mutableStateOf(false) }
     val coverModifier = Modifier
         .width(96.dp)
         .aspectRatio(3f / 4f)
         .clip(RoundedCornerShape(10.dp))
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(CardWhite)
             .border(1.dp, Color(0xFFEDEAE4), RoundedCornerShape(12.dp))
-            .clickable { vm.openDetail(state.targetOf(post)) }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isTextCover) {
-            val pages = coverRepaginate(post.media.map { it.label })
-            CoverCard(
-                text = pages.firstOrNull() ?: firstMedia!!.label,
-                style = firstMedia!!.palette,
-                variant = 0,
-                page = 0,
-                pageCount = pages.size,
-                modifier = coverModifier,
-                maxFontRatio = 0.66f
-            )
-        } else {
-            HomeCover(
-                title = post.title,
-                palette = firstMedia?.palette
-                    ?: ((post.authorId.hashCode() and 0x7FFFFFFF) % 8),
-                modifier = coverModifier
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f).height(128.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.openDetail(state.targetOf(post)) }
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = post.title,
-                color = Ink,
-                fontSize = 15.5.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ProfileStat(Icons.Rounded.Headset, formatCount(post.viewTotal))
-                Spacer(Modifier.width(12.dp))
-                ProfileStat(
-                    if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    formatCount(post.likes),
-                    tint = if (post.likedByMe) Color(0xFFF04444) else null,
-                    textColor = if (post.likedByMe) Color(0xFFF04444) else null
+            if (isTextCover) {
+                val pages = coverRepaginate(post.media.map { it.label })
+                CoverCard(
+                    text = pages.firstOrNull() ?: firstMedia!!.label,
+                    style = firstMedia!!.palette,
+                    variant = 0,
+                    page = 0,
+                    pageCount = pages.size,
+                    modifier = coverModifier,
+                    maxFontRatio = 0.66f
                 )
-                Spacer(Modifier.width(12.dp))
-                ProfileStat(Icons.Rounded.ChatBubbleOutline, formatCount(post.comments.size))
-                Spacer(Modifier.width(12.dp))
-                ProfileStat(
-                    if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    formatCount(post.favorites),
-                    tint = if (post.favoritedByMe) Color(0xFFE2691E) else null,
-                    textColor = if (post.favoritedByMe) Color(0xFFE2691E) else null
+            } else {
+                HomeCover(
+                    title = post.title,
+                    palette = firstMedia?.palette
+                        ?: ((post.authorId.hashCode() and 0x7FFFFFFF) % 8),
+                    modifier = coverModifier
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f).height(128.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = post.title,
+                    color = Ink,
+                    fontSize = 15.5.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = if (showDelete) 26.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ProfileStat(Icons.Rounded.Headset, formatCount(post.viewTotal))
+                    Spacer(Modifier.width(12.dp))
+                    ProfileStat(
+                        if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        formatCount(post.likes),
+                        tint = if (post.likedByMe) Color(0xFFF04444) else null,
+                        textColor = if (post.likedByMe) Color(0xFFF04444) else null
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    ProfileStat(Icons.Rounded.ChatBubbleOutline, formatCount(post.comments.size))
+                    Spacer(Modifier.width(12.dp))
+                    ProfileStat(
+                        if (post.favoritedByMe) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        formatCount(post.favorites),
+                        tint = if (post.favoritedByMe) Color(0xFFE2691E) else null,
+                        textColor = if (post.favoritedByMe) Color(0xFFE2691E) else null
+                    )
+                }
+            }
+        }
+
+        // 帖子卡片右下角：红色删除图标，点击后确认删除。
+        if (showDelete) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 8.dp, bottom = 8.dp)
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showDeleteConfirm = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "删除帖子",
+                    tint = Color(0xFFE23A2E),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            if (showDeleteConfirm) {
+                ConfirmDialog(
+                    title = "删除帖子",
+                    body = "确定要删除这条帖子吗？删除后无法恢复。",
+                    confirmText = "删除",
+                    confirmColor = Color(0xFFE23A2E),
+                    onConfirm = {
+                        showDeleteConfirm = false
+                        vm.deletePost(post.id)
+                    },
+                    onDismiss = { showDeleteConfirm = false }
                 )
             }
         }

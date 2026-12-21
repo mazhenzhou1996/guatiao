@@ -46,10 +46,10 @@ const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
 // 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
 const LATEST_APP_VERSION = {
-  versionName: process.env.LATEST_APP_VERSION || "2.1.8",
-  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 29),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.8/guatiao-v2.1.8.apk",
-  notes: process.env.LATEST_APP_NOTES || "帖子详情页右下角新增红色删除按钮，点击后弹出确认框，确认后删除帖子并同步清理服务端数据。",
+  versionName: process.env.LATEST_APP_VERSION || "2.1.9",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 30),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk",
+  notes: process.env.LATEST_APP_NOTES || "「我-帖子」中的帖子卡片右下角新增红色删除图标，点击确认后删除帖子并同步服务端。",
 };
 
 // 内容清理：全站只保留这一条帖子，其余测试帖与静态演示帖移入删除墓碑，防止旧客户端回传复活。
