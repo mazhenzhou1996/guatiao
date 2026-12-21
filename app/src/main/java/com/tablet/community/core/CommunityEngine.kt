@@ -29,8 +29,10 @@ class CommunityEngine {
         is CommunityAction.IncreaseView -> increaseView(state, action)
         is CommunityAction.ToggleFavorite -> toggleFavorite(state, action)
         is CommunityAction.AddComment -> addComment(state, action, now)
+        is CommunityAction.AddZhihuAnswer -> addZhihuAnswer(state, action, now)
         is CommunityAction.ToggleCommentLike -> toggleCommentLike(state, action)
         is CommunityAction.Publish -> publish(state, action.draft, now)
+        is CommunityAction.PushToZhihu -> pushToZhihu(state, action, now)
         is CommunityAction.DeletePost -> deletePost(state, action)
         is CommunityAction.DeleteComment -> deleteComment(state, action)
         is CommunityAction.SubmitBounty -> submitBounty(state, action, now)
@@ -148,6 +150,33 @@ class CommunityEngine {
             nextSeq = gen.seq
         )
         return success(newState, "评论已发布（本地测试）")
+    }
+
+    private fun addZhihuAnswer(state: AppState, action: CommunityAction.AddZhihuAnswer, now: Long): EngineResult {
+        val post = state.post(action.postId) ?: return fail(state, "问题不存在")
+        val content = action.content.trim()
+        if (content.length < 2) return fail(state, "回答至少需要 2 个字")
+        if (content.length > 3000) return fail(state, "回答不能超过 3000 个字")
+        val gen = IdGen(state.nextSeq)
+        val me = state.currentUser()
+        val answer = Comment(
+            id = gen.next("ans"),
+            authorId = ME_ID,
+            authorName = me.name,
+            content = content,
+            createdAt = now,
+            likes = 0,
+            likedByMe = false,
+            replyToAuthor = null,
+            parentId = null,
+            isTestData = true
+        )
+        val updatedPost = post.copy(answers = (post.answers ?: emptyList()) + answer)
+        val newState = state.copy(
+            posts = state.posts.map { if (it.id == post.id) updatedPost else it },
+            nextSeq = gen.seq
+        )
+        return success(newState, "回答已发布")
     }
 
     private fun toggleCommentLike(state: AppState, action: CommunityAction.ToggleCommentLike): EngineResult {
@@ -447,6 +476,50 @@ class CommunityEngine {
             else -> "已发布到「${community.name}」$joinedHint"
         }
         return EngineResult(newState, ok = true, message = publishMessage, detail = target)
+    }
+
+    /** 仅悟空账号可用：把帖子标题作为知乎问题、帖子详情作为问题详情、帖子图片作为问题图片发布到知乎。 */
+    private fun pushToZhihu(state: AppState, action: CommunityAction.PushToZhihu, now: Long): EngineResult {
+        val me = state.currentUser()
+        val canPush = ME_ID == "u_c23d06393b" || me.name.trim() == "悟空"
+        if (!canPush) return fail(state, "仅悟空账号可以推送知乎")
+        val source = state.post(action.postId) ?: return fail(state, "帖子不存在")
+        val title = source.title.trim().take(60)
+        val content = source.content.trim()
+        if (title.isBlank()) return fail(state, "帖子标题为空，无法推送到知乎")
+
+        val gen = IdGen(state.nextSeq)
+        val existingIds = state.posts.mapTo(HashSet()) { it.id }
+        var postId = gen.next("p")
+        while (postId in existingIds) postId = gen.next("p")
+
+        val question = Post(
+            id = postId,
+            kind = PostKind.QUESTION,
+            communityId = "c_zhihu",
+            authorId = ME_ID,
+            authorName = me.name,
+            title = title,
+            content = content,
+            tags = source.tags.take(4),
+            createdAt = now,
+            media = source.media.map { it.copy() },
+            video = null,
+            likes = 0,
+            views = 0,
+            likedByMe = false,
+            favorites = 0,
+            favoritedByMe = false,
+            comments = emptyList(),
+            refId = null,
+            isSeed = false,
+            isTestData = true
+        )
+        val newState = state.copy(
+            posts = listOf(question) + state.posts,
+            nextSeq = gen.seq
+        )
+        return EngineResult(newState, ok = true, message = "已推送到知乎")
     }
 
     // ---------------------------------------------------------------------

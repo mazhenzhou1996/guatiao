@@ -38,7 +38,7 @@ enum class DiscoverTab(val label: String) {
 
 enum class AppDestination(val label: String) {
     HOME("首页"),
-    MARKET("大集"),
+    MARKET("商店"),
     PUBLISH("发布"),
     MESSAGES("消息"),
     PROFILE("我的"),
@@ -123,7 +123,8 @@ data class VideoAttachment(
 data class PostMedia(
     val palette: Int = 0,
     val label: String = "",
-    val testPlaceholder: Boolean = true
+    val testPlaceholder: Boolean = true,
+    val imageUrl: String? = null
 )
 
 data class Comment(
@@ -157,6 +158,10 @@ data class Post(
     val favorites: Int = 0,
     val favoritedByMe: Boolean = false,
     val comments: List<Comment> = emptyList(),
+    /** 知乎问题下的回答列表（与评论区分开存储，可为空时走默认回答）。 */
+    val answers: List<Comment>? = null,
+    /** 知乎每条回答各自的评论：key 为回答 id，value 为该回答下的评论列表。 */
+    val answerComments: Map<String, List<Comment>>? = null,
     val refId: String? = null,
     val isSeed: Boolean = true,
     val isTestData: Boolean = true

@@ -3,7 +3,7 @@ import path from "node:path";
 
 // Netlify 构建时从 GitHub Release 拉取 APK 放到 public/，由 Netlify CDN 直接托管，
 // 用户下载不再回源 GitHub。
-const VERSION = "2.2.0";
+const VERSION = "2.2.1";
 const fileName = `guatiao-v${VERSION}.apk`;
 const url = `https://github.com/mazhenzhou1996/guatiao/releases/download/v${VERSION}/${fileName}`;
 

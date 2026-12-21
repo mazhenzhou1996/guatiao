@@ -6,21 +6,26 @@ import com.tablet.community.core.AppState
 import com.tablet.community.core.ME_ID
 import com.tablet.community.core.SCHEMA_VERSION
 import com.tablet.community.core.SeedData
+import java.io.File
 import java.time.LocalDate
 
 /**
- * 本地持久化：整个 AppState 序列化为 JSON 存入 SharedPreferences。
- * 内测数据量很小（几十 KB），单键存储足够；每次状态变更后同步落盘，重启后自动恢复。
+ * 本地持久化：整个 AppState 序列化为 JSON，以 UTF-8 文件保存（避免 SharedPreferences XML 中文乱码）。
  */
 class CommunityStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val stateFile = File(appContext.filesDir, STATE_FILE_NAME)
     private val gson = Gson()
 
     @Synchronized
     fun load(): AppState? {
-        val json = prefs.getString(KEY_STATE, null) ?: return null
+        val json = if (stateFile.exists()) {
+            runCatching { stateFile.readText(Charsets.UTF_8) }.getOrNull()
+        } else {
+            prefs.getString(KEY_STATE, null)
+        } ?: return null
         val parsed = runCatching { gson.fromJson(json, AppState::class.java) }.getOrNull() ?: return null
         if (parsed.schemaVersion != SCHEMA_VERSION) return null
         // 防御性校验：没有任何种子结构的数据视为损坏，重新写入种子数据。
@@ -34,7 +39,7 @@ class CommunityStore(context: Context) {
         // 彻底清理旧本地缓存中的测试帖与静态演示帖，仅保留唯一帖子「如何办理移动大流量卡」
         val cleaned = SeedData.retainOnlySurvivingPost(migrated, System.currentTimeMillis())
         val result = if (cleaned.nextSeq < MIN_SEQ) cleaned.copy(nextSeq = MIN_SEQ) else cleaned
-        prefs.edit().putString(KEY_STATE, gson.toJson(result)).apply()
+        save(result)
         return result
     }
 
@@ -61,17 +66,23 @@ class CommunityStore(context: Context) {
 
     @Synchronized
     fun save(state: AppState) {
-        prefs.edit().putString(KEY_STATE, gson.toJson(state)).apply()
+        runCatching {
+            stateFile.parentFile?.mkdirs()
+            stateFile.writeText(gson.toJson(state), Charsets.UTF_8)
+        }
+        if (prefs.contains(KEY_STATE)) prefs.edit().remove(KEY_STATE).apply()
     }
 
     @Synchronized
     fun clear() {
+        runCatching { stateFile.delete() }
         prefs.edit().remove(KEY_STATE).apply()
     }
 
     companion object {
         const val PREFS_NAME = "tablet_community_store_v1"
         const val KEY_STATE = "app_state_json"
+        const val STATE_FILE_NAME = "app_state_v1.json"
 
         /** 自增序号的起算下限，高于种子数据里出现过的全部 id 序号。 */
         const val MIN_SEQ = 4000L

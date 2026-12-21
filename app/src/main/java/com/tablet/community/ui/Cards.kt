@@ -167,7 +167,15 @@ fun PostCard(
         )
 
         // 图文：测试配图 / 视频封面。提问不配图。
-        if (post.kind == PostKind.IMAGE_TEXT && post.media.isNotEmpty()) {
+        if (post.kind == PostKind.QUESTION) {
+            Spacer(Modifier.height(10.dp))
+            QuestionCoverCard(
+                title = post.title,
+                modifier = Modifier.fillMaxWidth().height(150.dp),
+                cornerRadius = 14.dp,
+                fontSize = 19.sp
+            )
+        } else if ((post.kind == PostKind.IMAGE_TEXT || post.media.any { !it.imageUrl.isNullOrBlank() }) && post.media.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             val media = post.media.first()
             CoverArt(
@@ -177,7 +185,8 @@ fun PostCard(
                 height = 132.dp,
                 cornerRadius = 14.dp,
                 videoDuration = post.video?.duration,
-                watermark = if (post.video != null) "测试视频占位" else "测试配图"
+                watermark = if (post.video != null) "测试视频占位" else "测试配图",
+                imageUrl = media.imageUrl
             )
             if (post.media.size > 1) {
                 Spacer(Modifier.height(5.dp))

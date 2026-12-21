@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,6 +94,7 @@ import com.tablet.community.CommunityViewModel
 import kotlinx.coroutines.delay
 import com.tablet.community.core.AppDestination
 import com.tablet.community.core.Community
+import com.tablet.community.core.Comment
 import com.tablet.community.core.DetailTarget
 import com.tablet.community.core.DiscoverTab
 import com.tablet.community.core.FeedRecommendationEngine
@@ -236,8 +240,9 @@ private fun homeFeedPosts(vm: CommunityViewModel): List<Post> {
             DiscoverTab.GOSSIP -> state.posts
                 .filter { it.communityId == "c_gossip" && it.kind != PostKind.BOUNTY }
                 .sortedByDescending { it.createdAt }
+            // 资源：资源社区的帖子 + 原创资源帖，统一在首页「资源」标签展示
             DiscoverTab.RESOURCE -> state.posts
-                .filter { it.kind == PostKind.RESOURCE }
+                .filter { (it.communityId == "c_resource" || it.kind == PostKind.RESOURCE) && it.kind != PostKind.BOUNTY }
                 .sortedByDescending { it.createdAt }
             // 知乎：社区里的提问帖，按热度排序
             DiscoverTab.ZHIHU -> state.posts
@@ -256,16 +261,38 @@ private fun HomePostGrid(
     posts: List<Post>,
     gridState: LazyGridState
 ) {
+    val portrait = isPortraitScreen()
+    val items = remember(posts, portrait) {
+        val expanded = expandZhihuFeed(posts)
+        if (portrait) {
+            // 主页推荐竖屏：先展示 4 个普通帖子，下面只跟 1 条知乎帖子
+            if (vm.homeTab == HomeTab.DISCOVER && vm.discoverTab == DiscoverTab.RECOMMEND) {
+                val normal = expanded.filter { it.post.kind != PostKind.QUESTION }.take(4)
+                val oneZhihu = expanded.firstOrNull { it.post.kind == PostKind.QUESTION }
+                if (oneZhihu != null) normal + oneZhihu else normal
+            } else {
+                // 其他竖屏列表：知乎内容单列通栏显示，最多推送 20 个
+                val chosenZhihu = expanded.filter { it.post.kind == PostKind.QUESTION }.take(20).map { it.key }.toSet()
+                expanded.filter { it.post.kind != PostKind.QUESTION || it.key in chosenZhihu }
+            }
+        } else {
+            // 横屏：知乎内容必定推送 1 个，并横向通栏显示
+            val firstZhihu = expanded.firstOrNull { it.post.kind == PostKind.QUESTION }?.key
+            expanded.filter { it.post.kind != PostKind.QUESTION || it.key == firstZhihu }
+        }
+    }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(if (isPortraitScreen()) 2 else 4),
+        columns = GridCells.Fixed(if (portrait) 2 else 4),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        gridItems(posts, key = { it.id }) { post ->
-            HomePostCard(vm = vm, post = post)
+        gridItems(items, key = { it.key }, span = { entry ->
+            if (entry.post.kind == PostKind.QUESTION) GridItemSpan(maxLineSpan) else GridItemSpan(1)
+        }) { entry ->
+            HomePostCard(vm = vm, post = entry.post, answer = entry.answer, compact = false)
         }
     }
 }
@@ -741,7 +768,7 @@ private fun PostStatItem(icon: ImageVector, count: Int) {
     }
 }
 
-/** 右侧：社区主页（logo + 名称 + 关注/发帖 + 横条封面 + 精华/帖子/大集）。 */
+/** 右侧：社区主页（logo + 名称 + 关注/发帖 + 横条封面 + 精华/帖子/商店）。 */
 @Composable
 private fun CommunityHomePane(
     vm: CommunityViewModel,
@@ -918,7 +945,7 @@ private fun CommunityHomePane(
         Spacer(Modifier.height(6.dp))
         ThinDivider(color = Line)
 
-        // 精华 / 帖子 / 大集（瓜条社区只有帖子，不显示标签栏）
+        // 精华 / 帖子 / 商店（瓜条社区只有帖子，不显示标签栏）
         if (!isAllCommunity) {
             Row(
                 modifier = Modifier
@@ -928,11 +955,7 @@ private fun CommunityHomePane(
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val tabItems = if (isZhihu) {
-                    listOf("帖子" to 1, "大集" to 3)
-                } else {
-                    listOf("精华" to 0, "帖子" to 1, "热门" to 2, "大集" to 3)
-                }
+                val tabItems = listOf("帖子" to 1, "商店" to 3)
                 tabItems.forEach { (label, index) ->
                     val selected = tab == index
                     Column(
@@ -947,13 +970,6 @@ private fun CommunityHomePane(
                             color = if (selected) Ink else InkSoft,
                             fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(16.dp)
-                                .height(2.dp)
-                                .background(if (selected) Color(0xFFE23A2E) else Color.Transparent)
                         )
                     }
                 }
@@ -1020,18 +1036,47 @@ private fun CommunityHomePane(
                         }
                     }
                 } else if (isZhihu && tab == 1) {
-                    items(visible, key = { it.id }) { post ->
+                    val feedItems = expandZhihuFeed(visible)
+                    items(feedItems, key = { it.key }) { entry ->
                         ZhihuFeedCard(
-                            post = post,
-                            onClick = { vm.zhihuDetailPostId = post.id }
+                            post = entry.post,
+                            answer = entry.answer,
+                            onClick = {
+                                vm.zhihuAnswerAutoOpen = false
+                                vm.zhihuDetailPostId = entry.post.id
+                            }
                         )
+                    }
+                    item(key = "__zhihu_write_answer__") {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .height(0.6.dp)
-                                .background(Color(0xFFF1F2F3))
-                        )
+                                .padding(horizontal = 22.dp, vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(62.dp)
+                                    .clip(RoundedCornerShape(31.dp))
+                                    .background(Color(0xFF1772F6))
+                                    .clickable {
+                                        val targetId = visible.firstOrNull()?.id
+                                        if (targetId != null) {
+                                            vm.zhihuAnswerAutoOpen = true
+                                            vm.zhihuDetailPostId = targetId
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "写回答",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 } else {
                     items(visible, key = { it.id }) { post ->
@@ -1123,21 +1168,32 @@ private fun CommunityHomePane(
 }
 
 @Composable
-internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
+internal fun HomePostCard(vm: CommunityViewModel, post: Post, answer: Comment? = null, compact: Boolean = false) {
     val state = vm.state
-    val author = state.user(post.authorId)
+    val isQuestion = post.kind == PostKind.QUESTION
+    val plainZhihu = isQuestion
+    val answerAuthorId = if (isQuestion) (answer?.authorId ?: post.authorId) else post.authorId
+    val author = state.user(answerAuthorId) ?: state.user(post.authorId)
+    val authorName = if (isQuestion) (answer?.authorName?.takeIf { it.isNotBlank() } ?: post.authorName) else post.authorName
     val liked = post.likedByMe
+    val answerExcerpt = if (isQuestion) {
+        (answer?.content?.takeIf { it.isNotBlank() } ?: post.content).trim()
+    } else ""
 
     // 无外框：照片铺满卡片宽度并直接作为圆角封面，文字紧随其下。
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .noRippleClickable { vm.openDetail(state.targetOf(post)) }
+            .noRippleClickable {
+                if (isQuestion) vm.zhihuDetailPostId = post.id else vm.openDetail(state.targetOf(post))
+            }
     ) {
         val firstMedia = post.media.firstOrNull()
         // 用户发布的「文字图片」帖：首页直接展示带文字的封面卡片（一行 6 字、一页 5 行、最大 66% 卡片宽度）
         val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT && firstMedia != null
-        if (isTextCover) {
+        if (isQuestion) {
+            // 提问帖：标题（提问）→ 答主 → 回答内容 → 提问封面 → 数据
+        } else if (isTextCover) {
             val pages = coverRepaginate(post.media.map { it.label })
             CoverCard(
                 text = pages.firstOrNull() ?: firstMedia!!.label,
@@ -1151,6 +1207,14 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
                     .clip(RoundedCornerShape(12.dp)),
                 maxFontRatio = 0.66f
             )
+        } else if (!firstMedia?.imageUrl.isNullOrBlank()) {
+            NetworkImage(
+                url = firstMedia!!.imageUrl!!,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f),
+                cornerRadius = 12.dp
+            )
         } else {
             HomeCover(
                 title = post.title,
@@ -1162,7 +1226,206 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
                     .clip(RoundedCornerShape(12.dp))
             )
         }
-        Column(modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 6.dp)) {
+        Column(modifier = Modifier.padding(start = if (isQuestion) 2.dp else 3.dp, end = if (isQuestion) 2.dp else 3.dp, top = if (isQuestion) 0.dp else 7.dp, bottom = 6.dp)) {
+            if (isQuestion) {
+                if (plainZhihu) {
+                    // 知乎卡片（首页各分类统一）：无边框白底，标题 → 答主头像网名 → 回答摘要 → 赞同/收藏/评论
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFFE6E8EB))
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = post.title,
+                        color = Ink,
+                        fontSize = if (compact) 15.sp else 17.sp,
+                        lineHeight = if (compact) 21.sp else 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InitialAvatar(
+                            name = authorName,
+                            palette = author?.palette ?: 0,
+                            size = if (compact) 18.dp else 20.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = authorName,
+                            color = Color(0xFF8D8983),
+                            fontSize = if (compact) 11.5.sp else 12.5.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = answerExcerpt,
+                        color = InkSoft,
+                        fontSize = if (compact) 13.sp else 15.sp,
+                        lineHeight = if (compact) 19.sp else 23.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "△",
+                            color = Color(0xFF6B7280),
+                            fontSize = if (compact) 15.sp else 17.sp,
+                            lineHeight = 18.sp
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = formatCount(post.likes),
+                            color = Color(0xFF6B7280),
+                            fontSize = if (compact) 11.sp else 13.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(Modifier.width(if (compact) 10.dp else 16.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.StarBorder,
+                            contentDescription = "收藏",
+                            tint = Color(0xFF8A8F98),
+                            modifier = Modifier.size(if (compact) 13.dp else 15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatCount(post.favorites.coerceAtLeast(post.likes)),
+                            color = Color(0xFF6B7280),
+                            fontSize = if (compact) 11.sp else 13.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(Modifier.width(if (compact) 10.dp else 16.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = "评论",
+                            tint = Color(0xFF8A8F98),
+                            modifier = Modifier.size(if (compact) 13.dp else 15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatCount(post.comments.size),
+                            color = Color(0xFF6B7280),
+                            fontSize = if (compact) 11.sp else 13.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFFE6E8EB))
+                    )
+                } else {
+                // 推荐/关注页知乎卡片：蓝框与正常帖子封面图片同尺寸（3:4），下方留出正常帖子标题区域的高度，
+                // 让答主头像/网名与正常帖子的作者栏平齐
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(2.dp, Color(0xFF2F6BFF), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 13.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = post.title,
+                        color = Ink,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = answerExcerpt,
+                        color = InkSoft,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 40,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
+                // 正常帖子：封面 + 7dp 间距 + 两行标题 44dp + 6dp 间距 = 图片底部到作者栏 57dp
+                Spacer(Modifier.height(65.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 3.dp)) {
+                    InitialAvatar(
+                        name = authorName,
+                        palette = author?.palette ?: 0,
+                        size = 20.dp
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = authorName,
+                        color = Color(0xFF8D8983),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Headset,
+                            contentDescription = "观看",
+                            tint = Color(0xFF9A9690),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = formatCount(post.viewTotal),
+                            color = Color(0xFF7F7B75),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .noRippleClickable { vm.toggleLike(post.id) }
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (liked) "取消点赞" else "点赞",
+                            tint = if (liked) Color(0xFFF04444) else Color(0xFF9A9690),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = formatCount(post.likes),
+                            color = if (liked) Color(0xFFF04444) else Color(0xFF7F7B75),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                }
+            } else {
             Text(
                 text = post.title,
                 color = Ink,
@@ -1170,63 +1433,69 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post) {
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
+                minLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialAvatar(
-                    name = post.authorName,
-                    palette = author?.palette ?: 0,
-                    size = 20.dp
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = post.authorName,
-                    color = Color(0xFF8D8983),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Headset,
-                        contentDescription = "观看",
-                        tint = Color(0xFF9A9690),
-                        modifier = Modifier.size(15.dp)
+                    InitialAvatar(
+                        name = post.authorName,
+                        palette = author?.palette ?: 0,
+                        size = 20.dp
                     )
-                    Spacer(Modifier.width(3.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = formatCount(post.viewTotal),
-                        color = Color(0xFF7F7B75),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .noRippleClickable { vm.toggleLike(post.id) }
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (liked) "取消点赞" else "点赞",
-                        tint = if (liked) Color(0xFFF04444) else Color(0xFF9A9690),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = formatCount(post.likes),
-                        color = if (liked) Color(0xFFF04444) else Color(0xFF7F7B75),
+                        text = post.authorName,
+                        color = Color(0xFF8D8983),
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Headset,
+                            contentDescription = "观看",
+                            tint = Color(0xFF9A9690),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatCount(post.viewTotal),
+                            color = Color(0xFF7F7B75),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .noRippleClickable { vm.toggleLike(post.id) }
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (liked) "取消点赞" else "点赞",
+                            tint = if (liked) Color(0xFFF04444) else Color(0xFF9A9690),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatCount(post.likes),
+                            color = if (liked) Color(0xFFF04444) else Color(0xFF7F7B75),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }

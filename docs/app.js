@@ -51,10 +51,10 @@
   var APP_VERSION = '2.2.0';
   var APP_VERSION_CODE = 31;
   var LATEST_VERSION = {
-    versionName: '2.2.0',
-    versionCode: 31,
-    apkUrl: 'https://guatiao-api.netlify.app/guatiao-v2.2.0.apk',
-    notes: '新增消息主页、赞和收藏与评论和@页面；评论/点赞改为数字角标提醒；我→评论可跳转到帖子评论位置；点击帖子阅读数+1；调整首页标签、社区与发帖社区选项。'
+    versionName: '2.2.1',
+    versionCode: 32,
+    apkUrl: 'https://guatiao.pages.dev/guatiao-v2.2.1.apk',
+    notes: '清理全部测试帖子；知乎单列展示并只保留一条；社区标签精简为帖子/商店；优化界面交互与细节。'
   };
   // 仅用于原型预览红点：在地址后加 ?previewUpdate=1 可模拟发现新版本
   try {

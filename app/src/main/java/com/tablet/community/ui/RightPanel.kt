@@ -352,7 +352,7 @@ private fun NoSelectionPanel(vm: CommunityViewModel) {
             Text("点一张卡片，在这里看详情", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "首页与大集保持多列浏览；点击帖子、原创资源或吃瓜悬赏后，详情、评论、测试支付、交付与悬赏投稿都在右侧完成，不打断浏览。",
+                text = "首页与商店保持多列浏览；点击帖子、原创资源或吃瓜悬赏后，详情、评论、测试支付、交付与悬赏投稿都在右侧完成，不打断浏览。",
                 color = InkSoft,
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp
@@ -387,7 +387,7 @@ private fun NoSelectionPanel(vm: CommunityViewModel) {
                     container = CardWhite
                 )
                 SecondaryActionButton(
-                    text = "逛大集",
+                    text = "逛商店",
                     onClick = { vm.navigateTo(AppDestination.MARKET) },
                     icon = Icons.Rounded.Storefront,
                     height = 36.dp,
@@ -687,7 +687,8 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                 watermark = if (post.video != null) "测试视频封面占位" else "内测配图",
                                 labelMaxLines = 5,
                                 labelSize = 30.sp,
-                                centerLabel = true
+                                centerLabel = true,
+                                imageUrl = item.imageUrl
                             )
                         }
                         }
@@ -734,6 +735,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                         isMine = isMine,
                         onBack = { vm.closeDetail() },
                         onFollow = { vm.toggleFollow(post.authorId) },
+                        onShare = { mediaSheetOpen = true },
                         onReport = { vm.openPostReport(post.id) }
                     )
                     ThinDivider(color = Color(0xFFF0EEE9))
@@ -872,105 +874,102 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                             }
                         }
                     }
-                    // 猜你想搜 + 发布时间/IP（左侧两块） + 右侧社区卡片（与之等高，点击进入社区）
+                    // 详情页信息区（对齐网页）：猜你想搜 → 左右顶格的社区卡片 → 发布时间 / 阅读 / IP 属地
+                    Spacer(Modifier.height(12.dp))
+                    val guessKeyword = post.tags.firstOrNull()
+                        ?: community?.name
+                        ?: "瓜条社区"
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CardWhite)
+                            .border(1.dp, Color(0xFFE8E4DD), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = Ink,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("猜你想搜", color = InkFaint, fontSize = 12.5.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = guessKeyword,
+                            color = Ink,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(
-                        modifier = Modifier.height(IntrinsicSize.Min),
-                        verticalAlignment = Alignment.Top
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFF2F2F2))
+                            .border(1.dp, Color(0xFFE5E5E5), RoundedCornerShape(8.dp))
+                            .clickable { vm.openCommunityChannel(post.communityId) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            // 「猜你想搜」始终显示：有话题就用第一个话题，没话题就推荐当前社区名
-                            val guessKeyword = post.tags.firstOrNull()
-                                ?: community?.name
-                                ?: "瓜条社区"
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CardWhite)
-                                    .border(1.dp, Color(0xFFE8E4DD), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = Ink,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("猜你想搜", color = InkFaint, fontSize = 12.5.sp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = guessKeyword,
-                                    color = Ink,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "发布于 ${formatRelativeTime(post.createdAt)}",
-                                    color = InkFaint,
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Row(
-                            modifier = Modifier
-                                .width(348.dp)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF2F2F2))
-                                .border(1.dp, Color(0xFFE5E5E5), RoundedCornerShape(8.dp))
-                                .clickable { vm.openCommunityChannel(post.communityId) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        InitialAvatar(
+                            name = community?.name ?: "社区",
+                            palette = community?.palette ?: 0,
+                            size = 44.dp,
+                            square = true
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            XiaomiCommunityLogo(size = 48.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = community?.name ?: "社区",
-                                    color = Ink,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = community?.description?.takeIf { it.isNotBlank() }
-                                        ?: "平板上的一切讨论都在这里",
-                                    color = InkFaint,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Color(0xFFF04438), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                            ) {
-                                Text(
-                                    text = "进入社区",
-                                    color = Color(0xFFF04438),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                            }
+                            Text(
+                                text = community?.name ?: "社区",
+                                color = Ink,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = community?.description?.takeIf { it.isNotBlank() }
+                                    ?: "平板上的一切讨论都在这里",
+                                color = InkFaint,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 22.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White)
+                                .border(1.dp, Color(0xFFF04438), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "进入社区",
+                                color = Color(0xFFF04438),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 2.sp,
+                                maxLines = 1
+                            )
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "发布于 ${formatRelativeTime(post.createdAt)} · 阅读 ${formatCount(post.viewTotal)} · IP 属地：北京",
+                        color = InkFaint,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     // 视频信息
                     val video = post.video
@@ -1382,6 +1381,11 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                     val shareText = "【瓜条】${post.authorName}：${post.title.ifBlank { post.content.take(30) }}"
                     clipboard.setText(AnnotatedString(shareText))
                     Toast.makeText(context, "已复制分享内容，可粘贴分享给好友", Toast.LENGTH_SHORT).show()
+                },
+                showPushZhihu = vm.canPushToZhihu,
+                onPushZhihu = {
+                    mediaSheetOpen = false
+                    vm.pushPostToZhihu(post.id)
                 }
             )
         }
@@ -1457,7 +1461,9 @@ private fun PostMediaActionSheet(
     onDismiss: () -> Unit,
     onDislike: () -> Unit,
     onReport: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    showPushZhihu: Boolean = false,
+    onPushZhihu: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -1519,6 +1525,14 @@ private fun PostMediaActionSheet(
                     label = "分享",
                     onClick = onShare
                 )
+                if (showPushZhihu) {
+                    CommentSheetDivider()
+                    CommentSheetRow(
+                        icon = Icons.Rounded.Send,
+                        label = "推送知乎",
+                        onClick = onPushZhihu
+                    )
+                }
             }
         }
     }
@@ -1534,6 +1548,7 @@ private fun AuthorBarRow(
     isMine: Boolean,
     onBack: () -> Unit,
     onFollow: () -> Unit,
+    onShare: () -> Unit,
     onReport: () -> Unit
 ) {
     Row(
@@ -1613,7 +1628,7 @@ private fun AuthorBarRow(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .clickable { },
+                .clickable(onClick = onShare),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1647,13 +1662,14 @@ private fun XhsAction(
             modifier = Modifier.size(22.dp)
         )
         if (text != null) {
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = text,
                 color = if (active) Orange else InkSoft,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -2156,7 +2172,7 @@ private fun PublishGuidePanel(vm: CommunityViewModel) {
             )
             PublishTypeNote(
                 title = "资源",
-                body = "原创资源：公开预览要点 + 价格（0 为免费，最高 999 瓜子）+ 仅已购可见的交付内容。发布后可在大集与资源频道展示。",
+                body = "原创资源：公开预览要点 + 价格（0 为免费，最高 999 瓜子）+ 仅已购可见的交付内容。发布后可在商店与资源频道展示。",
                 selected = draft.kind == PostKind.RESOURCE,
                 onClick = { vm.changePublishKind(PostKind.RESOURCE) }
             )

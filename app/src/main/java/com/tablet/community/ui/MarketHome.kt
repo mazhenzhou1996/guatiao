@@ -190,7 +190,7 @@ private val marketGoods = listOf(
     )
 )
 
-/** 大集（仿小红书市集）：搜索栏 + 分类 + 服务入口 + 双列瀑布流商品卡片。 */
+/** 商店（仿小红书市集）：搜索栏 + 分类 + 服务入口 + 双列瀑布流商品卡片。 */
 @Composable
 fun MarketHomeScreen(vm: CommunityViewModel) {
     var category by remember { mutableIntStateOf(0) }
@@ -212,7 +212,7 @@ fun MarketHomeScreen(vm: CommunityViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "搜索大集好物",
+                text = "搜索商店好物",
                 color = Color(0xFF9A9A9A),
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f)

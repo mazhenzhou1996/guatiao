@@ -2,6 +2,7 @@ package com.tablet.community.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,7 +59,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tablet.community.BuildConfig
 import com.tablet.community.core.VideoAttachment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -219,6 +229,90 @@ fun FilterChipPill(
 // 本地绘制的测试配图 / 视频占位
 // ---------------------------------------------------------------------------
 
+private val networkImageCache = mutableMapOf<String, ImageBitmap>()
+
+@Composable
+fun NetworkImage(
+    url: String,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val fullUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else BuildConfig.API_BASE + url
+    var bitmap by remember(fullUrl) { mutableStateOf(networkImageCache[fullUrl]) }
+    LaunchedEffect(fullUrl) {
+        if (bitmap == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 12000
+                        instanceFollowRedirects = true
+                    }
+                    conn.inputStream.use { stream ->
+                        android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+            if (loaded != null) {
+                if (networkImageCache.size > 40) networkImageCache.clear()
+                networkImageCache[fullUrl] = loaded
+                bitmap = loaded
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xFFF2F2F2))
+    ) {
+        bitmap?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale
+            )
+        }
+    }
+}
+
+@Composable
+fun QuestionCoverCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    fontSize: TextUnit? = null,
+    borderWidth: Dp = 2.5.dp
+) {
+    val clean = title.trim()
+    val fs = fontSize ?: when {
+        clean.length <= 12 -> 21.sp
+        clean.length <= 20 -> 18.sp
+        else -> 15.sp
+    }
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Color.White)
+            .border(borderWidth, Color(0xFF2F6BFF), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = clean,
+            color = Color(0xFF2F6BFF),
+            fontSize = fs,
+            lineHeight = (fs.value * 1.45f).sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 fun CoverArt(
     palette: Int,
@@ -232,8 +326,15 @@ fun CoverArt(
     labelSize: TextUnit? = null,
     /** 文字卡片：把文字块整体放到图片正中（左右居中、上下居中），并收起底部暗角。 */
     centerLabel: Boolean = false,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    imageUrl: String? = null
 ) {
+    if (!imageUrl.isNullOrBlank()) {
+        var imgModifier = modifier.fillMaxWidth().height(height)
+        if (onClick != null) imgModifier = imgModifier.clickable(onClick = onClick)
+        NetworkImage(url = imageUrl, modifier = imgModifier, cornerRadius = cornerRadius)
+        return
+    }
     val colors = coverPalette(palette)
     val shape = RoundedCornerShape(cornerRadius)
     var base = modifier

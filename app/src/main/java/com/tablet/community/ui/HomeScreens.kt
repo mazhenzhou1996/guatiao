@@ -796,7 +796,7 @@ private fun ResourceDiscoveryFeed(vm: CommunityViewModel, modifier: Modifier = M
                 }
                 Spacer(Modifier.width(8.dp))
                 SecondaryActionButton(
-                    text = "去大集",
+                    text = "去商店",
                     onClick = { vm.navigateTo(com.tablet.community.core.AppDestination.MARKET) },
                     icon = Icons.Rounded.ArrowForward,
                     height = 34.dp,
@@ -866,7 +866,7 @@ fun SearchResults(vm: CommunityViewModel, marketOnly: Boolean, modifier: Modifie
                 item(span = StaggeredGridItemSpan.FullLine, key = "market_search_header") {
                     SearchResultHeader(
                         vm = vm,
-                        title = "在大集搜索「$query」",
+                        title = "在商店搜索「$query」",
                         subtitle = "找到 ${resources.size} 个原创资源 · 支持标题、分类、预览要点与作者",
                         onClear = vm::clearSearch
                     )

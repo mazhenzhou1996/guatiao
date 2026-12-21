@@ -64,7 +64,7 @@ fun ResourceDetailPanel(vm: CommunityViewModel, resourceId: String) {
             EmptyState(
                 icon = Icons.Rounded.Info,
                 title = "这个资源不存在",
-                body = "可能已被清除，回到大集选择其他原创资源。"
+                body = "可能已被清除，回到商店选择其他原创资源。"
             )
         }
         return

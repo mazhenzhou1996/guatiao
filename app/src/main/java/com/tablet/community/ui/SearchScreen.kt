@@ -128,7 +128,7 @@ fun SearchPage(
                     .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Text(
-                    text = if (marketOnly) "搜索大集" else "搜索发现",
+                    text = if (marketOnly) "搜索商店" else "搜索发现",
                     color = Ink,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold

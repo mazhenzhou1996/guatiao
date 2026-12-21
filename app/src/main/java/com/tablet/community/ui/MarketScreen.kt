@@ -99,7 +99,7 @@ fun MarketScreen(vm: CommunityViewModel) {
             ) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "market_notice") {
                     NoticeCard(
-                        title = "大集测试交易说明 · 不产生真实扣款",
+                        title = "商店测试交易说明 · 不产生真实扣款",
                         body = "标价单位为测试瓜子。预览对所有人开放；测试支付或免费领取后在本机生成测试订单、交付凭证与交付内容，并开放已购评价。真实支付需配置商户参数，当前未接入。",
                         icon = Icons.Rounded.Info,
                         background = OrangeSoft.copy(alpha = 0.8f),
@@ -131,7 +131,7 @@ private fun MarketEmptyState(filter: MarketFilter, onExplore: () -> Unit, onPubl
     when (filter) {
         MarketFilter.MINE -> {
             title = "你还没有发布原创资源"
-            body = "在发布页选择「资源」类型，填写预览要点、价格与交付内容，即可上架到内测大集。"
+            body = "在发布页选择「资源」类型，填写预览要点、价格与交付内容，即可上架到内测商店。"
         }
         MarketFilter.OWNED -> {
             title = "还没有已购资源"
@@ -146,7 +146,7 @@ private fun MarketEmptyState(filter: MarketFilter, onExplore: () -> Unit, onPubl
             body = "可以切换到「全部资源」看看，或者发布一个带价格的原创资源测试完整交付流程。"
         }
         MarketFilter.ALL -> {
-            title = "大集里还没有资源"
+            title = "商店里还没有资源"
             body = "发布第一个内测原创资源，体验预览、测试支付、交付与已购评价的完整闭环。"
         }
     }

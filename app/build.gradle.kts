@@ -20,7 +20,8 @@ if (hasReleaseSigning) {
 }
 
 // 版本号只在这里维护一处
-val appVersionName = "2.2.0"
+val appVersionName = "2.2.1"
+val publishApkBuild = providers.gradleProperty("publishApk").isPresent
 
 android {
     namespace = "com.tablet.community"
@@ -31,10 +32,10 @@ android {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
+        versionCode = 32
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
-        buildConfigField("String", "API_BASE", "\"https://guatiao-api.netlify.app\"")
+        buildConfigField("String", "API_BASE", "\"https://guatiao.pages.dev\"")
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -53,6 +54,13 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+            // 本地离线调试包：模拟器通过 10.0.2.2 访问电脑上的 local-offline/server.js
+            // 加 -PpublishApk 构建对外发布包：保持 .debug 包名与签名以便覆盖安装，但连接线上接口
+            buildConfigField(
+                "String",
+                "API_BASE",
+                if (publishApkBuild) "\"https://guatiao.pages.dev\"" else "\"http://10.0.2.2:8787\""
+            )
         }
         release {
             isMinifyEnabled = true

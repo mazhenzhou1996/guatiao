@@ -86,7 +86,7 @@ fun CommunityApp(vm: CommunityViewModel) {
                     )
                     // 发帖页：社区内右下角「+」进入，可发布图文 / 提问 / 悬赏 / 资源。
                     AppDestination.PUBLISH -> PublishScreen(vm)
-                    // 大集：仿小红书市集（搜索 + 分类 + 服务入口 + 双列瀑布流）
+                    // 商店：仿小红书市集（搜索 + 分类 + 服务入口 + 双列瀑布流）
                     AppDestination.MARKET -> MarketHomeScreen(vm)
                     // 消息：仿小红书消息主页（快捷分类 + 会话列表）
                     AppDestination.MESSAGES -> MessagesScreen(vm)
@@ -96,7 +96,7 @@ fun CommunityApp(vm: CommunityViewModel) {
                     AppDestination.SETTINGS -> SettingsScreen(vm)
                 }
             }
-            // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留大集 / 消息 / 我。
+            // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留商店 / 消息 / 我。
             // 发布页（写文字流程）与设置页为全屏页面，不显示底栏。
             if (vm.destination != AppDestination.PUBLISH && vm.destination != AppDestination.SETTINGS &&
                 !(vm.destination == AppDestination.MESSAGES && vm.messageSubpageOpen)
@@ -166,11 +166,27 @@ fun CommunityApp(vm: CommunityViewModel) {
 
         // 知乎问题详情：盖住内容区与底栏，返回后回到知乎信息流
         zhihuDetailPostId?.let { postId ->
-            BackHandler { vm.zhihuDetailPostId = null }
+            val closeZhihuDetail = {
+                vm.zhihuDetailPostId = null
+                vm.zhihuAnswerAutoOpen = false
+            }
+            BackHandler { closeZhihuDetail() }
             ZhihuDetailPage(
                 vm = vm,
                 postId = postId,
-                onClose = { vm.zhihuDetailPostId = null }
+                onClose = closeZhihuDetail,
+                startWithAnswerEditor = vm.zhihuAnswerAutoOpen,
+                onOpenWriteAnswer = { vm.zhihuWriteAnswerPostId = postId }
+            )
+        }
+
+        // 独立「写回答」页面：盖在详情页/信息流之上
+        vm.zhihuWriteAnswerPostId?.let { postId ->
+            BackHandler { vm.zhihuWriteAnswerPostId = null }
+            ZhihuWriteAnswerPage(
+                vm = vm,
+                postId = postId,
+                onClose = { vm.zhihuWriteAnswerPostId = null }
             )
         }
 
@@ -290,7 +306,7 @@ private fun EmptySection(footer: String? = null) {
 }
 
 /**
- * 白色固定底栏：首页 / 大集 / 圆形红底 + / 消息 / 我。
+ * 白色固定底栏：首页 / 商店 / 圆形红底 + / 消息 / 我。
  * 四个文字入口不配图标，按等宽五等分排布。
  */
 @Composable
@@ -320,7 +336,7 @@ private fun HomeBottomBar(
                 }
             )
             BottomTextItem(
-                label = "大集",
+                label = "商店",
                 selected = vm.destination == AppDestination.MARKET,
                 onClick = { vm.navigateTo(AppDestination.MARKET) }
             )

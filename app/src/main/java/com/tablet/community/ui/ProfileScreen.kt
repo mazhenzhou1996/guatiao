@@ -233,7 +233,7 @@ fun ProfileScreen(vm: CommunityViewModel) {
                     val selected = tab == item
                     Column(
                         modifier = Modifier
-                            .clickable { tab = item }
+                            .noRippleClickable { tab = item }
                             .padding(end = 22.dp)
                             .height(46.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,7 +244,7 @@ fun ProfileScreen(vm: CommunityViewModel) {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
                                     contentDescription = null,
-                                    tint = if (selected) Ink else ProfileTabGray,
+                                    tint = ProfileTabGray,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
@@ -252,18 +252,10 @@ fun ProfileScreen(vm: CommunityViewModel) {
                             Text(
                                 text = item.label,
                                 color = if (selected) Ink else ProfileTabGray,
-                                fontSize = 15.sp,
+                                fontSize = if (selected) 16.5.sp else 15.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(if (selected) 20.dp else 0.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(XhsRed)
-                        )
                     }
                 }
                 Spacer(Modifier.weight(1f))

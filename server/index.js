@@ -46,16 +46,16 @@ const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
 // 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
 const LATEST_APP_VERSION = {
-  versionName: process.env.LATEST_APP_VERSION || "2.2.0",
-  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 31),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.2.0.apk",
-  notes: process.env.LATEST_APP_NOTES || "新增消息主页、赞和收藏与评论和@页面；评论/点赞改为数字角标提醒；我→评论可跳转到帖子评论位置；点击帖子阅读数+1；调整首页标签、社区与发帖社区选项。",
+  versionName: process.env.LATEST_APP_VERSION || "2.2.1",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 32),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao.pages.dev/guatiao-v2.2.1.apk",
+  notes: process.env.LATEST_APP_NOTES || "清理全部测试帖子；知乎单列展示并只保留一条；社区标签精简为帖子/商店；优化界面交互与细节。",
 };
 
-// 内容清理：全站只保留这一条帖子，其余测试帖与静态演示帖移入删除墓碑，防止旧客户端回传复活。
+// 内容清理：清空全部测试帖与静态演示帖，写入墓碑防止旧客户端回传复活。
 const SURVIVING_POST_ID = "p_u_785e6092dd_4001_f6f9986abc";
 const SURVIVING_POST_TITLE = "如何办理移动大流量卡？";
-const CONTENT_RESET_VERSION = 2;
+const CONTENT_RESET_VERSION = 3;
 
 if (!DATABASE_URL) {
   console.error("DATABASE_URL is required");
@@ -572,11 +572,11 @@ async function resetPostsToSingle() {
       return;
     }
     const oldPosts = Array.isArray(shared.posts) ? shared.posts : [];
-    const kept = oldPosts.find((p) => p && (p.id === SURVIVING_POST_ID || p.title === SURVIVING_POST_TITLE));
-    const keptPostIds = new Set(kept ? [kept.id] : []);
-    const keptResources = (shared.resources || []).filter((r) => keptPostIds.has(r.postId));
-    const keptResourceIds = new Set(keptResources.map((r) => r.id));
-    const removedPostIds = oldPosts.filter((p) => !keptPostIds.has(p.id)).map((p) => p.id);
+    const kept = null;
+    const keptPostIds = new Set();
+    const keptResources = [];
+    const keptResourceIds = new Set();
+    const removedPostIds = oldPosts.map((p) => p.id);
     const removedResourceIds = (shared.resources || []).filter((r) => !keptResourceIds.has(r.id)).map((r) => r.id);
     const removedBountyIds = (shared.bounties || []).filter((b) => !keptPostIds.has(b.postId)).map((b) => b.id);
     shared.deletedPostIds = Array.from(new Set([
@@ -596,7 +596,7 @@ async function resetPostsToSingle() {
       "UPDATE app_state SET data=$1, updated_at=$2, version=$3 WHERE id=1",
       [JSON.stringify(shared), Date.now(), newVersion]
     );
-    await client.query("DELETE FROM notifications WHERE post_id IS NOT NULL AND NOT (post_id = ANY($1::text[]))", [[...keptPostIds]]);
+    await client.query("DELETE FROM notifications WHERE post_id IS NOT NULL");
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});

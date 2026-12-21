@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -113,7 +115,8 @@ private data class ReceivedCommentEntry(
     val palette: Int,
     val commentId: String?,
     val liked: Boolean,
-    val timestamp: Long
+    val timestamp: Long,
+    val notificationId: Long? = null
 )
 
 private fun cleanReplyText(raw: String): String =
@@ -139,7 +142,7 @@ private fun buildReceivedCommentEntries(vm: CommunityViewModel): List<ReceivedCo
     val state = vm.state
     val currentUser = state.currentUser()
     val remoteEntries = vm.remoteNotifications
-        .filter { it.type == "comment" }
+        .filter { it.type == "comment" && !it.read }
         .map { item ->
             val body = item.body
             val actor = body.substringBefore("：").substringBefore(":").ifBlank { "有人" }
@@ -162,7 +165,8 @@ private fun buildReceivedCommentEntries(vm: CommunityViewModel): List<ReceivedCo
                     ?: ((actor.hashCode() and 0x7FFFFFFF) % 8),
                 commentId = null,
                 liked = false,
-                timestamp = item.createdAt
+                timestamp = item.createdAt,
+                notificationId = item.id
             )
         }
     if (remoteEntries.isNotEmpty()) return remoteEntries.sortedByDescending { it.timestamp }
@@ -204,7 +208,8 @@ private data class ReceivedLikeEntry(
     val content: String,
     val post: Post?,
     val palette: Int,
-    val timestamp: Long
+    val timestamp: Long,
+    val notificationId: Long? = null
 )
 
 private fun relativeShortTime(timestamp: Long): String =
@@ -213,7 +218,7 @@ private fun relativeShortTime(timestamp: Long): String =
 private fun buildReceivedLikeEntries(vm: CommunityViewModel): List<ReceivedLikeEntry> {
     val state = vm.state
     val remoteEntries = vm.remoteNotifications
-        .filter { it.type == "like" || it.type == "favorite" || it.type == "comment_like" }
+        .filter { (it.type == "like" || it.type == "favorite" || it.type == "comment_like") && !it.read }
         .map { item ->
             val body = item.body
             val actor = when (item.type) {
@@ -242,7 +247,8 @@ private fun buildReceivedLikeEntries(vm: CommunityViewModel): List<ReceivedLikeE
                 content = content,
                 post = post,
                 palette = palette,
-                timestamp = item.createdAt
+                timestamp = item.createdAt,
+                notificationId = item.id
             )
         }
     if (remoteEntries.isNotEmpty()) return remoteEntries.sortedByDescending { it.timestamp }
@@ -292,15 +298,6 @@ private val builtInMessages = listOf(
         background = Color(0xFFEAF2FF),
         foreground = Color(0xFF2F6BFF),
         detail = "欢迎使用瓜条。\n\n这里会集中展示与你账号相关的系统通知，包括版本更新、社区规范提醒和账号安全提示。如有需要，也可以随时在「设置」中检查版本更新。"
-    ),
-    BuiltInMessage(
-        title = "账号小秘薯",
-        preview = "账号安全、资料修改与社区规范小贴士",
-        badge = "官方",
-        icon = Icons.Rounded.Person,
-        background = Color(0xFFFFF4E0),
-        foreground = Color(0xFFF59E0B),
-        detail = "账号小秘薯会为你提供账号安全、个人资料修改和社区规范方面的提示。\n\n请妥善保管登录账号，不要向他人透露验证码；发布内容时请遵守社区规范，共同维护友善的交流氛围。"
     ),
     BuiltInMessage(
         title = "活动消息",
@@ -394,9 +391,12 @@ fun MessagesScreen(vm: CommunityViewModel) {
     val shortcut = messageShortcuts.firstOrNull { it.key == openedShortcut }
     val showBuiltIns = openedShortcut == null && query.isBlank()
     val visible = allMessages.filter { message ->
-        val shortcutOk = openedShortcut == null || matchesShortcut(message, openedShortcut!!)
-        val queryOk = query.isBlank() || "${message.title} ${message.body}".contains(query.trim(), ignoreCase = true)
-        shortcutOk && queryOk
+        !message.read &&
+        run {
+            val shortcutOk = openedShortcut == null || matchesShortcut(message, openedShortcut!!)
+            val queryOk = query.isBlank() || "${message.title} ${message.body}".contains(query.trim(), ignoreCase = true)
+            shortcutOk && queryOk
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(CardWhite)) {
@@ -569,29 +569,33 @@ fun MessagesScreen(vm: CommunityViewModel) {
                                 )
                             }
                             if (badgeCount > 0) {
-                                // 红色「+数字」角标：赞和收藏 / 评论和@ 各显示自己的消息条数
+                                // 红色「+数字」角标：放在图标右上角外侧，留足内边距，避免压住图标或裁切数字
                                 Box(
                                     modifier = Modifier
-                                        .offset(x = 8.dp, y = (-4).dp)
-                                        .height(18.dp)
+                                        .offset(x = 10.dp, y = (-6).dp)
+                                        .heightIn(min = 20.dp)
+                                        .widthIn(min = 25.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(Color(0xFFF43F5E))
                                         .border(1.5.dp, CardWhite, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 5.dp),
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = "+${badgeCount.coerceAtMost(99)}",
                                         color = Color.White,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             } else if (hasUnread) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .offset(x = 2.dp, y = (-2).dp)
+                                        .size(10.dp)
                                         .clip(CircleShape)
                                         .background(Color(0xFFF43F5E))
                                         .border(1.5.dp, CardWhite, CircleShape)
@@ -777,8 +781,16 @@ private fun ReceivedCommentsPage(vm: CommunityViewModel, onBack: () -> Unit) {
                     ReceivedCommentRow(
                         entry = entry,
                         liked = liked,
-                        onReply = { entry.post?.let { vm.openDetail(state.targetOf(it)) } },
+                        onOpen = {
+                            entry.notificationId?.let { vm.markRemoteNotificationRead(it) }
+                            entry.post?.let { vm.openDetail(state.targetOf(it)) }
+                        },
+                        onReply = {
+                            entry.notificationId?.let { vm.markRemoteNotificationRead(it) }
+                            entry.post?.let { vm.openDetail(state.targetOf(it)) }
+                        },
                         onLike = {
+                            entry.notificationId?.let { vm.markRemoteNotificationRead(it) }
                             val post = entry.post
                             if (post != null && entry.commentId != null) {
                                 vm.toggleCommentLike(post.id, entry.commentId)
@@ -820,12 +832,16 @@ private fun ReceivedCommentsPage(vm: CommunityViewModel, onBack: () -> Unit) {
 private fun ReceivedCommentRow(
     entry: ReceivedCommentEntry,
     liked: Boolean,
+    onOpen: () -> Unit,
     onReply: () -> Unit,
     onLike: () -> Unit
 ) {
     val avatarPalette = (entry.actorName.hashCode() and 0x7FFFFFFF) % 8
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.Top
     ) {
         InitialAvatar(
@@ -1011,6 +1027,7 @@ private fun ReceivedLikesPage(vm: CommunityViewModel, onBack: () -> Unit) {
             ) {
                 items(entries, key = { it.id }) { entry ->
                     ReceivedLikeRow(entry = entry, onClick = {
+                        entry.notificationId?.let { vm.markRemoteNotificationRead(it) }
                         entry.post?.let { post -> vm.openDetail(state.targetOf(post)) }
                     })
                     Box(

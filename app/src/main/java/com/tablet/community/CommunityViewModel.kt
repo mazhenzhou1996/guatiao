@@ -747,6 +747,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** 知乎问题详情页对应的帖子 id，知乎信息流与知乎社区共用。 */
     var zhihuDetailPostId: String? by mutableStateOf(null)
+    /** 从列表底部「写回答」进入详情时，自动展开回答输入框。 */
+    var zhihuAnswerAutoOpen: Boolean by mutableStateOf(false)
+    /** 独立「写回答」页面对应的问题 id。 */
+    var zhihuWriteAnswerPostId: String? by mutableStateOf(null)
 
     fun openCommunity(communityId: String) {
         selectedDetail = null
@@ -976,6 +980,9 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleCommunityJoin(communityId: String) = execute(CommunityAction.ToggleCommunityJoin(communityId))
 
+    fun addZhihuAnswer(postId: String, content: String) =
+        execute(CommunityAction.AddZhihuAnswer(postId, content))
+
     fun addComment(
         postId: String,
         content: String,
@@ -983,6 +990,14 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         parentId: String? = null
     ) =
         execute(CommunityAction.AddComment(postId, content, replyToAuthor, parentId))
+
+    /** 当前账号是否有推送知乎权限（仅悟空）。 */
+    val canPushToZhihu: Boolean
+        get() = ME_ID == "u_c23d06393b" || state.currentUser().name.trim() == "悟空"
+
+    /** 推送帖子到知乎：标题作为问题、正文作为问题详情、配图作为问题图片。 */
+    fun pushPostToZhihu(postId: String): Boolean =
+        execute(CommunityAction.PushToZhihu(postId)).ok
 
     /** 删除帖子：本地立即移除并同步服务端墓碑，关闭当前详情。 */
     fun deletePost(postId: String): Boolean {
@@ -1047,6 +1062,19 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                         remoteNotifications = items
                     }
                 }
+            } catch (_: Exception) {
+            }
+        })
+    }
+
+    /** 点击某条赞/收藏/评论提醒后标记为已读，并立即从提醒列表和角标中移除。 */
+    fun markRemoteNotificationRead(id: Long) {
+        val session = currentSession ?: return
+        if (remoteNotifications.none { it.id == id && !it.read }) return
+        remoteNotifications = remoteNotifications.map { if (it.id == id) it.copy(read = true) else it }
+        OnlineApi.background({
+            try {
+                OnlineApi.markNotificationsRead(session.token, listOf(id))
             } catch (_: Exception) {
             }
         })

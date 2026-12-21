@@ -254,7 +254,7 @@ fun MarketTopBar(vm: CommunityViewModel) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "大集",
+                        text = "商店",
                         color = Ink,
                         fontSize = 22.sp,
                         lineHeight = 28.sp,

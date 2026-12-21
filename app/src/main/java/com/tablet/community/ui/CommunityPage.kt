@@ -37,7 +37,12 @@ import com.tablet.community.core.Community
 
 /** 社区统计：成员数 · 内容数 · 观看次数（由内容互动量换算的展示数据）。 */
 fun communityStatsText(state: AppState, community: Community): String {
-    val posts = state.posts.filter { it.communityId == community.id }
+    // 瓜条社区是汇总社区：统计全部内容；其他社区只统计本社区内容。
+    val posts = if (community.id == "c_all") {
+        state.posts.filter { it.kind != com.tablet.community.core.PostKind.BOUNTY }
+    } else {
+        state.posts.filter { it.communityId == community.id }
+    }
     val viewRaw = posts.sumOf { if (it.isSeed) it.likes * 180 + 420 else it.views } + community.memberCount * 3
     val viewText = if (viewRaw >= 10000) {
         String.format(java.util.Locale.CHINA, "%.1f万", viewRaw / 10000f)

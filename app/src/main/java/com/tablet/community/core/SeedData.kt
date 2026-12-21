@@ -133,39 +133,21 @@ object SeedData {
         isTestData = false
     )
 
-    /** 删除除「如何办理移动大流量卡」以外的全部帖子（含测试帖、静态演示帖）及关联资源/悬赏/订单/评价。 */
+    /** 清空全部测试帖、静态演示帖及关联资源/悬赏/订单/评价，并写入墓碑防止回传复活。 */
     fun retainOnlySurvivingPost(state: AppState, now: Long): AppState {
-        val deletedIds = state.deletedPostIds.toSet()
-        val survivingDeleted = SURVIVING_POST_ID in deletedIds
-        val existing = if (survivingDeleted) null else state.posts.firstOrNull {
-            it.id == SURVIVING_POST_ID || it.title == SURVIVING_POST_TITLE
-        }
-        val kept = when {
-            survivingDeleted -> null
-            existing != null -> existing
-            else -> survivingPost(now)
-        }
-        val keptPosts = if (kept == null) emptyList() else listOf(kept)
-        val keptIds = keptPosts.map { it.id }.toSet()
-        val resourceIds = state.resources.filter { it.postId in keptIds }.map { it.id }.toSet()
-        val needsAuthor = kept != null && (existing == null || state.users.none { it.id == kept.authorId })
-        val users = if (needsAuthor && kept != null && kept.authorId !in state.users.map { it.id }) {
-            state.users + UserProfile(
-                id = kept.authorId,
-                name = kept.authorName,
-                handle = "@silence",
-                bio = "瓜条社区用户",
-                badge = "社区成员",
-                palette = 2
-            )
-        } else state.users
+        val clearedIds = LinkedHashSet<String>()
+        clearedIds.addAll(state.deletedPostIds)
+        state.posts.forEach { clearedIds.add(it.id) }
+        state.resources.forEach { clearedIds.add(it.id) }
+        state.bounties.forEach { clearedIds.add(it.id) }
+        clearedIds.add(SURVIVING_POST_ID)
         return state.copy(
-            users = users,
-            posts = keptPosts,
-            bounties = state.bounties.filter { it.postId in keptIds },
-            resources = state.resources.filter { it.postId in keptIds },
-            purchases = state.purchases.filter { it.resourceId in resourceIds },
-            reviews = state.reviews.filter { it.resourceId in resourceIds }
+            posts = emptyList(),
+            bounties = emptyList(),
+            resources = emptyList(),
+            purchases = emptyList(),
+            reviews = emptyList(),
+            deletedPostIds = clearedIds.toList()
         )
     }
 
@@ -1220,7 +1202,8 @@ object SeedData {
             schemaVersion = SCHEMA_VERSION,
             communities = communities,
             users = seededUsers,
-            posts = listOf(surviving),
+            posts = emptyList(),
+            deletedPostIds = listOf(SURVIVING_POST_ID),
             bounties = emptyList(),
             resources = emptyList(),
             purchases = emptyList(),
