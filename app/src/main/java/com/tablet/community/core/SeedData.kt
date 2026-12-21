@@ -135,6 +135,8 @@ object SeedData {
 
     /** 清空全部测试帖、静态演示帖及关联资源/悬赏/订单/评价，并写入墓碑防止回传复活。 */
     fun retainOnlySurvivingPost(state: AppState, now: Long): AppState {
+        // 只执行一次：清理完成后把保留帖 id 写入墓碑，之后用户新发的帖子不会被再次清空。
+        if (SURVIVING_POST_ID in state.deletedPostIds) return state
         val clearedIds = LinkedHashSet<String>()
         clearedIds.addAll(state.deletedPostIds)
         state.posts.forEach { clearedIds.add(it.id) }
