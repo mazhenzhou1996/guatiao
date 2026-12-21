@@ -29,10 +29,11 @@ class CommunityStore(context: Context) {
         val migrated = migrateCommunities(parsed)
         // 迁移：早期种子数据里已经用到 p_2001 之类的 id，若自增游标落后就会生成重复 id，
         // 直接顶到安全区间，保证之后新建的帖子 / 评论 / 订单 id 都不会撞车。
-        // 联网版保留当前登录用户自己发布的帖子（服务端状态为准，不再本地清除）
-        val cleaned = migrated
-        if (cleaned.nextSeq < MIN_SEQ) return cleaned.copy(nextSeq = MIN_SEQ)
-        return cleaned
+        // 彻底清理旧本地缓存中的测试帖与静态演示帖，仅保留唯一帖子「如何办理移动大流量卡」
+        val cleaned = SeedData.retainOnlySurvivingPost(migrated, System.currentTimeMillis())
+        val result = if (cleaned.nextSeq < MIN_SEQ) cleaned.copy(nextSeq = MIN_SEQ) else cleaned
+        prefs.edit().putString(KEY_STATE, gson.toJson(result)).apply()
+        return result
     }
 
     /** 只保留吃瓜、资源、羊毛三个社区；旧社区帖子的归属统一落到资源社区。 */
@@ -49,15 +50,9 @@ class CommunityStore(context: Context) {
         val posts = state.posts.map {
             if (it.communityId in KEPT_COMMUNITY_IDS) it else it.copy(communityId = RESOURCE_ID)
         }
-        // 老库里没有羊毛社区的内容，补三条种子帖，避免新频道点开是空的。
-        val withWool = if (posts.none { it.communityId == "c_wool" }) {
-            posts + SeedData.baselineWoolPosts(System.currentTimeMillis())
-        } else {
-            posts
-        }
         return state.copy(
             communities = communities,
-            posts = withWool,
+            posts = posts,
             joinedCommunityIds = communities.map { it.id }.toSet()
         )
     }

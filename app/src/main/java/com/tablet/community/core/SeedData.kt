@@ -110,6 +110,58 @@ object SeedData {
         )
     )
 
+    /** 清理后唯一保留的帖子。 */
+    const val SURVIVING_POST_ID = "p_u_785e6092dd_4001_f6f9986abc"
+    const val SURVIVING_POST_TITLE = "如何办理移动大流量卡？"
+
+    /** 全应用只保留这一条帖子：如何办理移动大流量卡。 */
+    fun survivingPost(now: Long, isSeed: Boolean = true): Post = Post(
+        id = SURVIVING_POST_ID,
+        kind = PostKind.IMAGE_TEXT,
+        communityId = "c_all",
+        authorId = "u_785e6092dd",
+        authorName = "silence",
+        title = SURVIVING_POST_TITLE,
+        content = SURVIVING_POST_TITLE,
+        tags = emptyList(),
+        createdAt = now - HOUR,
+        media = listOf(PostMedia(palette = 3, label = "如何办理移\n动大流量卡？")),
+        likes = 1,
+        views = 0,
+        favorites = 0,
+        isSeed = isSeed,
+        isTestData = false
+    )
+
+    /** 删除除「如何办理移动大流量卡」以外的全部帖子（含测试帖、静态演示帖）及关联资源/悬赏/订单/评价。 */
+    fun retainOnlySurvivingPost(state: AppState, now: Long): AppState {
+        val existing = state.posts.firstOrNull {
+            it.id == SURVIVING_POST_ID || it.title == SURVIVING_POST_TITLE
+        }
+        val kept = existing ?: survivingPost(now)
+        val keptIds = setOf(kept.id)
+        val resourceIds = state.resources.filter { it.postId in keptIds }.map { it.id }.toSet()
+        val needsAuthor = existing == null || state.users.none { it.id == kept.authorId }
+        val users = if (needsAuthor && kept.authorId !in state.users.map { it.id }) {
+            state.users + UserProfile(
+                id = kept.authorId,
+                name = kept.authorName,
+                handle = "@silence",
+                bio = "瓜条社区用户",
+                badge = "社区成员",
+                palette = 2
+            )
+        } else state.users
+        return state.copy(
+            users = users,
+            posts = listOf(kept),
+            bounties = state.bounties.filter { it.postId in keptIds },
+            resources = state.resources.filter { it.postId in keptIds },
+            purchases = state.purchases.filter { it.resourceId in resourceIds },
+            reviews = state.reviews.filter { it.resourceId in resourceIds }
+        )
+    }
+
     fun seed(now: Long, today: LocalDate): AppState {
         val yesterday = today.minusDays(1)
 
@@ -1146,15 +1198,26 @@ object SeedData {
             )
         ).sortedByDescending { it.createdAt }
 
+        val surviving = survivingPost(now, isSeed = true)
+        val seededUsers = if (users.any { it.id == surviving.authorId }) users else {
+            users + UserProfile(
+                id = surviving.authorId,
+                name = surviving.authorName,
+                handle = "@silence",
+                bio = "瓜条社区用户",
+                badge = "社区成员",
+                palette = 2
+            )
+        }
         return AppState(
             schemaVersion = SCHEMA_VERSION,
             communities = communities,
-            users = users,
-            posts = posts,
-            bounties = bounties,
-            resources = resources,
-            purchases = purchases,
-            reviews = reviews,
+            users = seededUsers,
+            posts = listOf(surviving),
+            bounties = emptyList(),
+            resources = emptyList(),
+            purchases = emptyList(),
+            reviews = emptyList(),
             wallet = Wallet(
                 balance = 311,
                 frozen = 30,

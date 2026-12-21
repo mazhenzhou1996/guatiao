@@ -46,10 +46,10 @@ const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
 // 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
 const LATEST_APP_VERSION = {
-  versionName: process.env.LATEST_APP_VERSION || "2.1.6",
-  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 27),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.1.6.apk",
-  notes: process.env.LATEST_APP_NOTES || "评论区支持多级回复与整行点击回复，底部大输入框（图片、表情、红色发送/回复按钮）；回复正文黑色、网名灰色；回复默认显示1条，每次展开再多5条，展开/收起按钮与回复正文左对齐。",
+  versionName: process.env.LATEST_APP_VERSION || "2.1.7",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 28),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.7/guatiao-v2.1.7.apk",
+  notes: process.env.LATEST_APP_NOTES || "全站仅保留唯一帖子「如何办理移动大流量卡」；删除全部测试帖与静态演示帖，主页与社区不再显示演示内容。",
 };
 
 // 内容清理：全站只保留这一条帖子，其余测试帖与静态演示帖移入删除墓碑，防止旧客户端回传复活。

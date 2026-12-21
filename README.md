@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.6（联网版，约 17MB）**：[guatiao-v2.1.6.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.6/guatiao-v2.1.6.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.6.apk) ｜ [蓝奏云下载（密码：b88n）](https://wwatu.lanzouv.com/iKLgF4kd19jc)
+- **最新版本 v2.1.7（联网版，约 17MB）**：[guatiao-v2.1.7.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.7/guatiao-v2.1.7.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.7.apk)
+- 历史版本 v2.1.6：[guatiao-v2.1.6.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.6/guatiao-v2.1.6.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.6.apk) ｜ [蓝奏云下载（密码：b88n）](https://wwatu.lanzouv.com/iKLgF4kd19jc)
 - 历史版本 v2.1.5：[guatiao-v2.1.5.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.5/guatiao-v2.1.5.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.5.apk)
 - 历史版本 v2.1.4：[guatiao-v2.1.4.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.4/guatiao-v2.1.4.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.4.apk)
 - 历史版本 v2.1.3：[guatiao-v2.1.3.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.3/guatiao-v2.1.3.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.3.apk)
@@ -18,6 +19,13 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.1.7（2026-12-21）
+
+- 删除应用内全部测试帖、静态演示帖及关联的演示悬赏/资源/订单/评价，全站仅保留唯一帖子「如何办理移动大流量卡？」
+- 主页、社区（含瓜条社区及各子社区）只展示这唯一一条帖子
+- 清理服务端线上共享数据并加入删除墓碑，旧客户端回传已删除帖子不会复活
+- 打开旧版本地缓存时自动清理历史演示帖子，无需手动清数据
 
 ### v2.1.6（2026-12-21）
 
