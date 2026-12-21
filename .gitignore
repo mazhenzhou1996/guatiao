@@ -16,3 +16,4 @@ keystore.properties
 .env
 server/.env
 node_modules/
+cloudflare/public/*.apk

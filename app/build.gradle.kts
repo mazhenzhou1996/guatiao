@@ -34,7 +34,7 @@ android {
         versionCode = 31
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
-        buildConfigField("String", "API_BASE", "\"https://guatiao-api.netlify.app\"")
+        buildConfigField("String", "API_BASE", "\"https://guatiao.pages.dev\"")
         vectorDrawables { useSupportLibrary = true }
     }
 

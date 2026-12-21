@@ -48,7 +48,7 @@ const BODY_LIMIT = 2 * 1024 * 1024;
 const LATEST_APP_VERSION = {
   versionName: process.env.LATEST_APP_VERSION || "2.2.0",
   versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 31),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao-api.netlify.app/guatiao-v2.2.0.apk",
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao.pages.dev/guatiao-v2.2.0.apk",
   notes: process.env.LATEST_APP_NOTES || "新增消息主页、赞和收藏与评论和@页面；评论/点赞改为数字角标提醒；我→评论可跳转到帖子评论位置；点击帖子阅读数+1；调整首页标签、社区与发帖社区选项。",
 };
 
