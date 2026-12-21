@@ -88,8 +88,8 @@ fun CommunityApp(vm: CommunityViewModel) {
                     AppDestination.PUBLISH -> PublishScreen(vm)
                     // 大集：仿小红书市集（搜索 + 分类 + 服务入口 + 双列瀑布流）
                     AppDestination.MARKET -> MarketHomeScreen(vm)
-                    // 消息：页面内容后续再逐步开发。
-                    AppDestination.MESSAGES -> EmptySection()
+                    // 消息：仿小红书消息主页（快捷分类 + 会话列表）
+                    AppDestination.MESSAGES -> MessagesScreen(vm)
                     // “我”页：仿小红书个人主页布局（资料头部 + 笔记/评论/收藏/赞过）。
                     AppDestination.PROFILE -> ProfileScreen(vm)
                     // 设置页：更新版本等功能。
@@ -98,7 +98,9 @@ fun CommunityApp(vm: CommunityViewModel) {
             }
             // 社区频道下不再显示「首页」入口和中间的「+」发布按钮，只保留大集 / 消息 / 我。
             // 发布页（写文字流程）与设置页为全屏页面，不显示底栏。
-            if (vm.destination != AppDestination.PUBLISH && vm.destination != AppDestination.SETTINGS) {
+            if (vm.destination != AppDestination.PUBLISH && vm.destination != AppDestination.SETTINGS &&
+                !(vm.destination == AppDestination.MESSAGES && vm.messageSubpageOpen)
+            ) {
                 HomeBottomBar(
                     vm = vm,
                     communityMode = vm.destination == AppDestination.HOME &&

@@ -76,6 +76,13 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     var updateDialogVisible: Boolean by mutableStateOf(false)
         private set
 
+    /** 服务端下发的赞、收藏、评论提醒，用于「收到的赞和收藏」页面。 */
+    var remoteNotifications: List<RemoteNotification> by mutableStateOf(emptyList())
+        private set
+
+    /** 「收到的赞和收藏」二级页面打开时隐藏底部导航。 */
+    var messageSubpageOpen: Boolean by mutableStateOf(false)
+
     init {
         savedSession?.let { ME_ID = it.userId }
     }
@@ -107,6 +114,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         checkForUpdate(silent = true)
     }
 
+    /** 本地浏览数覆盖：线上状态接口暂不保留浏览数，刷新后仍恢复本机累计的点击阅读数。 */
+    private fun postViewPrefs() =
+        getApplication<Application>().getSharedPreferences("guatiao_post_views_v1", Context.MODE_PRIVATE)
+
     /** 确保当前登录账号的资料存在且名称与服务端一致，避免新账号发帖时作者名不匹配而同步失败。 */
     private fun normalizeOwnState(input: AppState, session: Session): AppState {
         val existing = input.user(session.userId)
@@ -130,12 +141,18 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
             existing == profile -> input.users
             else -> input.users.map { if (it.id == session.userId) profile else it }
         }
+        val deletedComments = input.deletedCommentIds.toSet()
+        val savedViews = postViewPrefs().all
         val posts = input.posts.map { post ->
-            if (post.authorId == session.userId && !post.isSeed && post.authorName != session.displayName) {
+            val renamed = if (post.authorId == session.userId && !post.isSeed && post.authorName != session.displayName) {
                 post.copy(authorName = session.displayName)
             } else {
                 post
             }
+            val withComments = if (deletedComments.isEmpty()) renamed
+            else renamed.copy(comments = renamed.comments.filterNot { it.id in deletedComments })
+            val localViews = (savedViews[withComments.id] as? Int) ?: 0
+            withComments.copy(views = maxOf(withComments.views, localViews))
         }
         return input.copy(users = users, posts = posts)
     }
@@ -183,10 +200,22 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                 return
             }
             val fresh = items.filter { it.id > last && !it.read }.sortedBy { it.id }
+            OnlineApi.postMain {
+                if (currentSession?.token == session.token) {
+                    remoteNotifications = items
+                }
+            }
             if (fresh.isNotEmpty()) {
-                OnlineApi.postMain {
-                    if (currentSession?.token == session.token) {
-                        fresh.take(3).forEach { PushHelper.show(ctx, it) }
+                // 评论、点赞、收藏只更新消息页角和「评论和@ / 赞和收藏」，不弹系统通知栏提醒。
+                val popupItems = fresh.filter {
+                    it.type != "comment" && it.type != "like" &&
+                        it.type != "favorite" && it.type != "comment_like"
+                }
+                if (popupItems.isNotEmpty()) {
+                    OnlineApi.postMain {
+                        if (currentSession?.token == session.token) {
+                            popupItems.take(3).forEach { PushHelper.show(ctx, it) }
+                        }
                     }
                 }
                 PushHelper.setLastSeenId(ctx, fresh.maxOf { it.id })
@@ -340,11 +369,12 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                             }
                             val mergedState = merged.state
                             if (mergedState != null) {
-                                store.save(mergedState)
+                                val cleaned = normalizeOwnState(mergedState, session)
+                                store.save(cleaned)
                                 OnlineApi.postMain {
                                     val dirty = synchronized(syncLock) { syncDirty }
                                     if (currentSession?.token == session.token && !dirty) {
-                                        state = mergedState
+                                        state = cleaned
                                     }
                                 }
                             }
@@ -357,10 +387,11 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                             }
                             val serverState = e.snapshot.state
                             if (serverState != null) {
-                                store.save(serverState)
+                                val cleaned = normalizeOwnState(serverState, session)
+                                store.save(cleaned)
                                 OnlineApi.postMain {
                                     if (currentSession?.token == session.token) {
-                                        state = serverState
+                                        state = cleaned
                                         notify("社区数据已被其他设备更新，刚才的操作未同步，请重试")
                                     }
                                 }
@@ -504,6 +535,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         stopNetworkObserver()
         sessionStore.clear()
         store.clear()
+        postViewPrefs().edit().clear().apply()
         PushHelper.clear(getApplication())
         synchronized(syncLock) {
             stateVersion = 0L
@@ -619,6 +651,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     fun navigateTo(target: AppDestination) {
         // 详情改为按需弹层，切换底部导航时始终关闭。
         selectedDetail = null
+        messageSubpageOpen = false
         if (destination == target) {
             searchQuery = ""
             return
@@ -683,6 +716,22 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openDetail(target: DetailTarget) {
         selectedDetail = target
+        // 每次点击帖子/资源/悬赏卡片进入详情，都给对应帖子阅读数 +1。
+        val postId = when (target.type) {
+            TargetType.POST -> target.id
+            TargetType.RESOURCE -> state.resource(target.id)?.postId
+            TargetType.BOUNTY -> state.bounty(target.id)?.postId
+        }
+        if (!postId.isNullOrBlank() && state.post(postId) != null) recordPostView(postId)
+    }
+
+    private fun recordPostView(postId: String) {
+        val result = execute(CommunityAction.IncreaseView(postId), silentSuccess = true)
+        if (result.ok) {
+            state.post(postId)?.let { post ->
+                postViewPrefs().edit().putInt(post.id, post.views).apply()
+            }
+        }
     }
 
     fun closeDetail() {
@@ -945,6 +994,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         return result.ok
     }
 
+    /** 删除自己的评论（含子回复），本地立即生效并同步服务端。 */
+    fun deleteComment(postId: String, commentId: String): Boolean =
+        execute(CommunityAction.DeleteComment(postId, commentId)).ok
+
     // ------------------------------------------------------------------
     // 悬赏 / 资源 / 瓜子 / 消息 / 重置
     // ------------------------------------------------------------------
@@ -982,6 +1035,22 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     fun testRecharge(packageId: String) = execute(CommunityAction.TestRecharge(packageId))
 
     fun markAllMessagesRead() = execute(CommunityAction.MarkAllMessagesRead, silentSuccess = false)
+
+    /** 拉取最新的赞和收藏提醒；失败时保留当前列表，不阻塞页面。 */
+    fun refreshNotifications() {
+        val session = currentSession ?: return
+        OnlineApi.background({
+            try {
+                val items = OnlineApi.fetchNotifications(session.token)
+                OnlineApi.postMain {
+                    if (currentSession?.token == session.token) {
+                        remoteNotifications = items
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        })
+    }
 
     fun openMessage(messageId: String) {
         val result = execute(CommunityAction.MarkMessageRead(messageId), silentSuccess = true)

@@ -18,7 +18,7 @@ object SeedData {
             id = "c_all",
             name = "瓜条社区",
             slogan = "所有帖子都在这里",
-            description = "瓜条社区汇总全部帖子，吃瓜、资源、羊毛的内容都会出现在这里。",
+            description = "瓜条社区汇总全部帖子，吃瓜、资源、知乎的内容都会出现在这里。",
             memberCount = 4200,
             palette = 0,
             iconKey = "all",

@@ -124,10 +124,8 @@ private fun DiscoverPane(vm: CommunityViewModel, modifier: Modifier = Modifier) 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (vm.discoverTab) {
                 DiscoverTab.RECOMMEND -> RecommendFeed(vm, Modifier.fillMaxSize())
-                DiscoverTab.HOT -> HotFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.GOSSIP -> GossipFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.RESOURCE -> ResourceDiscoveryFeed(vm, Modifier.fillMaxSize())
-                DiscoverTab.WOOL -> WoolFeed(vm, Modifier.fillMaxSize())
                 DiscoverTab.ZHIHU -> ZhihuFeed(vm, Modifier.fillMaxSize())
             }
         }

@@ -40,8 +40,33 @@
     code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.6-4.4A7.5 7.5 0 1 1 20 11.5z"/></svg>',
-    reward: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/></svg>'
+    reward: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
   };
+
+  /* 与 APK v2.2.0 对齐的版本信息 */
+  var APP_VERSION = '2.2.0';
+  var APP_VERSION_CODE = 31;
+  var LATEST_VERSION = {
+    versionName: '2.2.0',
+    versionCode: 31,
+    apkUrl: 'https://guatiao-api.netlify.app/guatiao-v2.2.0.apk',
+    notes: '新增消息主页、赞和收藏与评论和@页面；评论/点赞改为数字角标提醒；我→评论可跳转到帖子评论位置；点击帖子阅读数+1；调整首页标签、社区与发帖社区选项。'
+  };
+  // 仅用于原型预览红点：在地址后加 ?previewUpdate=1 可模拟发现新版本
+  try {
+    if (new URLSearchParams(window.location.search).get('previewUpdate') === '1') {
+      LATEST_VERSION = {
+        versionName: '2.2.1',
+        versionCode: 32,
+        apkUrl: LATEST_VERSION.apkUrl,
+        notes: '模拟发现新版本：设置入口与更新版本后显示红点。'
+      };
+    }
+  } catch (err) {}
 
   var COMM_ICON = {
     all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>',
@@ -106,7 +131,7 @@
    * 状态
    * ------------------------------------------------------------------- */
   var state = {
-    view: 'home',               // home | market | messages | profile | publish
+    view: 'home',               // home | market | messages | profile | publish | settings
     homeTab: 'DISCOVER',        // FOLLOW | DISCOVER | COMMUNITY
     discoverTab: 'RECOMMEND',
     channelCommunityId: null,   // 社区频道内打开的社区主页
@@ -134,7 +159,11 @@
     voted: {},
     userPosts: [],
     messages: MESSAGES.map(function (m) { var o = {}; Object.keys(m).forEach(function (k) { o[k] = m[k]; }); return o; }),
-    subbarHidden: false
+    subbarHidden: false,
+    latestAppVersion: null,
+    updateAvailable: false,
+    checkingUpdate: false,
+    updateDialogVisible: false
   };
 
   var scrollPos = {};
@@ -147,6 +176,10 @@
   var elBottom = document.getElementById('bottomBar');
   var elOverlays = document.getElementById('overlays');
   var elToast = document.getElementById('toast');
+  var elRefresh = document.getElementById('refreshIndicator');
+  var refreshTimer = null;
+  var refreshHideTimer = null;
+  var suppressClickUntil = 0;
 
   /* ---------------------------------------------------------------------
    * 工具函数
@@ -211,6 +244,7 @@
     return (post.favorites || 0) + (state.favorites[post.id] ? 1 : 0);
   }
   function viewsOf(post) {
+    if (post.authorId === 'u_me' && post.isLocal) return Math.max(0, post.views || 0);
     return Math.max(0, (post.likes || 0) * 150 + 520);
   }
   function avatarHtml(a, size) {
@@ -318,9 +352,7 @@
     if (state.view === 'messages') {
       return '<div class="topbar"><span class="topbar-title">消息</span></div><div class="hairline"></div>';
     }
-    if (state.view === 'profile') {
-      return '<div class="topbar"><span class="topbar-title">我</span></div><div class="hairline"></div>';
-    }
+    if (state.view === 'profile' || state.view === 'settings') return '';
     if (state.view !== 'home') return '';
     var tabs = [['FOLLOW', '关注'], ['DISCOVER', '发现'], ['COMMUNITY', '社区']];
     var html = '<div class="topbar"><nav class="top-tabs">';
@@ -340,24 +372,23 @@
   }
 
   function bottomHidden() {
-    if (state.view === 'publish') return true;
-    if (state.view === 'home' && state.homeTab === 'COMMUNITY') return true;
+    if (state.view === 'publish' || state.view === 'settings') return true;
     return false;
   }
   function bottomHtml() {
+    var communityMode = state.view === 'home' && state.homeTab === 'COMMUNITY';
     var unread = state.messages.filter(function (m) { return m.unread; }).length;
-    var items = [
-      ['home', '首页', IC.home, state.view === 'home'],
-      ['market', '大集', IC.shop, state.view === 'market']
-    ];
     var html = '';
-    items.forEach(function (it) {
-      html += '<button class="bottom-item' + (it[3] ? ' active' : '') + '" data-action="nav-view" data-view="' + it[0] + '">' + it[2] + '<span>' + it[1] + '</span></button>';
-    });
-    html += '<button class="bottom-plus" data-action="open-sheet" aria-label="发布">' + IC.plus + '</button>';
-    html += '<button class="bottom-item' + (state.view === 'messages' ? ' active' : '') + '" data-action="nav-view" data-view="messages">' + IC.bell +
-      (unread > 0 ? '<span class="badge">' + unread + '</span>' : '') + '<span>消息</span></button>';
-    html += '<button class="bottom-item' + (state.view === 'profile' ? ' active' : '') + '" data-action="nav-view" data-view="profile">' + IC.user + '<span>我</span></button>';
+    if (!communityMode) {
+      html += '<button class="bottom-text-item' + (state.view === 'home' ? ' active' : '') + '" data-action="nav-view" data-view="home">首页</button>';
+    }
+    html += '<button class="bottom-text-item' + (state.view === 'market' ? ' active' : '') + '" data-action="nav-view" data-view="market">大集</button>';
+    if (!communityMode) {
+      html += '<button class="bottom-plus" data-action="open-sheet" aria-label="发布">' + IC.plus + '</button>';
+    }
+    html += '<button class="bottom-text-item' + (state.view === 'messages' ? ' active' : '') + '" data-action="nav-view" data-view="messages">消息' +
+      (unread > 0 ? '<span class="bottom-badge">' + unread + '</span>' : '') + '</button>';
+    html += '<button class="bottom-text-item' + (state.view === 'profile' ? ' active' : '') + '" data-action="nav-view" data-view="profile">我</button>';
     return html;
   }
 
@@ -640,51 +671,212 @@
     return html;
   }
 
+  /* ---- APK v2.1.5 版本更新检查 ---- */
+  function compareVersionNames(a, b) {
+    var pa = String(a || '').split('.');
+    var pb = String(b || '').split('.');
+    var len = Math.max(pa.length, pb.length);
+    for (var i = 0; i < len; i++) {
+      var x = parseInt(pa[i] || '0', 10) || 0;
+      var y = parseInt(pb[i] || '0', 10) || 0;
+      if (x !== y) return x - y;
+    }
+    return 0;
+  }
+  function isNewerVersion(info) {
+    if (!info || !info.versionName) return false;
+    var byName = compareVersionNames(info.versionName, APP_VERSION);
+    if (byName !== 0) return byName > 0;
+    return (info.versionCode || 0) > APP_VERSION_CODE;
+  }
+  function checkForUpdate(silent) {
+    if (state.checkingUpdate) return;
+    state.checkingUpdate = true;
+    if (state.view === 'settings' || state.view === 'profile') render();
+    setTimeout(function () {
+      var info = LATEST_VERSION;
+      state.checkingUpdate = false;
+      state.latestAppVersion = info;
+      var available = isNewerVersion(info);
+      state.updateAvailable = available;
+      if (available) {
+        if (!silent) state.updateDialogVisible = true;
+      } else if (!silent) {
+        toast('当前已是最新版本 v' + APP_VERSION);
+      }
+      if (state.view === 'settings' || state.view === 'profile') render();
+    }, 450);
+  }
+  function openUpdateDialog() {
+    if (state.updateAvailable && state.latestAppVersion) {
+      state.updateDialogVisible = true;
+      render();
+    } else {
+      checkForUpdate(false);
+    }
+  }
+
+  /* ---- 个人主页横向帖子卡片（与 APK ProfilePostRow 对齐） ---- */
+  function profilePostRowHtml(post) {
+    var liked = !!state.liked[post.id];
+    var faved = !!state.favorites[post.id];
+    var cover = GT.coverHtml(post.palette, post.title, 'cover');
+    return '<article class="profile-post-row" data-action="open-detail" data-id="' + esc(post.id) + '">' +
+      '<div class="profile-post-cover">' + cover + '</div>' +
+      '<div class="profile-post-info">' +
+        '<div class="profile-post-title">' + esc(post.title) + '</div>' +
+        '<div class="profile-post-stats">' +
+          '<span class="profile-post-stat">' + IC.headset + '<span>' + formatCount(viewsOf(post)) + '</span></span>' +
+          '<span class="profile-post-stat' + (liked ? ' liked' : '') + '">' + (liked ? IC.heartFill : IC.heart) + '<span>' + formatCount(likesOf(post)) + '</span></span>' +
+          '<span class="profile-post-stat">' + IC.comment + '<span>' + formatCount(commentsOf(post).length) + '</span></span>' +
+          '<span class="profile-post-stat' + (faved ? ' faved' : '') + '">' + (faved ? IC.starFill : IC.star) + '<span>' + formatCount(favsOf(post)) + '</span></span>' +
+        '</div>' +
+      '</div>' +
+    '</article>';
+  }
+  function profilePostListHtml(list) {
+    var html = '<div class="profile-post-list">';
+    list.forEach(function (p) { html += profilePostRowHtml(p); });
+    return html + '</div>';
+  }
+  function profileEmptyHtml(title, subtitle, buttonText, action, goDiscover) {
+    return '<div class="profile-empty">' +
+      '<span class="profile-empty-icon">' + IC.image + '</span>' +
+      '<div class="profile-empty-title">' + esc(title) + '</div>' +
+      (subtitle ? '<div class="profile-empty-sub">' + esc(subtitle) + '</div>' : '') +
+      '<button class="profile-empty-btn" data-action="' + action + '"' + (goDiscover ? ' data-discover="' + goDiscover + '"' : '') + '>' + esc(buttonText) + '</button>' +
+    '</div>';
+  }
+
   function profileHtml() {
     var me = AUTHORS.u_me;
     var mine = allPosts().filter(function (p) { return p.authorId === 'u_me'; });
     var received = mine.reduce(function (s, p) { return s + (p.likes || 0) + (p.favorites || 0); }, 0);
-    var tabs = [['NOTES', '帖子'], ['FAVORITES', '收藏'], ['COMMENTS', '评论'], ['HISTORY', '浏览记录'], ['LIKES', '点赞']];
+    var followedCount = Object.keys(state.following).filter(function (k) { return state.following[k]; }).length;
+    var tabs = [['NOTES', '帖子', false], ['COMMENTS', '评论', true], ['FAVORITES', '收藏', false], ['LIKED', '点赞', true], ['HISTORY', '浏览记录', true]];
     var html = '<div class="profile-page">';
-    html += '<div class="profile-banner"></div>';
-    html += '<div class="profile-main">' +
-      '<div class="profile-avatar">' + esc(me.name.slice(0, 1)) + '</div>' +
-      '<div class="profile-name-row"><span class="profile-name">' + esc(me.name) + '</span><span class="badge-pill">' + esc(me.badge) + '</span></div>' +
-      '<div class="profile-id">瓜条号：' + esc(me.handle) + ' · 演示账号</div>' +
-      '<p class="profile-bio">' + esc(me.bio) + '</p>' +
-      '<div class="profile-stats">' +
-        '<div class="profile-stat"><b>' + mine.length + '</b><span>帖子</span></div>' +
-        '<div class="profile-stat"><b>' + me.following + '</b><span>关注</span></div>' +
-        '<div class="profile-stat"><b>' + me.followers + '</b><span>粉丝</span></div>' +
-        '<div class="profile-stat"><b>' + formatCount(received) + '</b><span>获赞与收藏</span></div>' +
+    // 顶部资料区（深灰渐变，与 APK 一致）
+    html += '<div class="profile-header">' +
+      '<div class="profile-header-row">' +
+        '<button class="profile-avatar-upload" data-action="toast" data-msg="网页演示版暂不支持上传头像">' +
+          IC.camera + '<span>上传头像</span>' +
+        '</button>' +
+        '<div class="profile-main-info">' +
+          '<div class="profile-name-row"><span class="profile-name">' + esc(me.name) + '</span>' +
+            '<button class="profile-edit-btn" data-action="toast" data-msg="网页演示版暂不支持编辑资料" aria-label="编辑资料">' + IC.edit + '</button></div>' +
+          '<div class="profile-id-row"><span class="profile-id">瓜条号：' + esc(me.handle) + '</span>' +
+            '<button class="profile-logout" data-action="logout">退出登录</button></div>' +
+        '</div>' +
+        '<button class="profile-settings-btn" data-action="open-settings">' + IC.gear + '<span>设置</span>' +
+          (state.updateAvailable ? '<i class="red-dot"></i>' : '') +
+        '</button>' +
       '</div>' +
-      '<div class="profile-actions"><button class="btn btn-outline" data-action="toast" data-msg="网页版为演示数据，暂不支持编辑资料">编辑资料</button>' +
-      '<button class="btn btn-outline" data-action="nav-view" data-view="messages">消息中心</button></div>' +
+      '<div class="profile-stats-row">' +
+        '<span class="profile-stat-inline"><b>' + followedCount + '</b><span>关注</span></span>' +
+        '<span class="profile-stat-inline"><b>' + me.followers + '</b><span>粉丝</span></span>' +
+        '<span class="profile-stat-inline"><b>' + formatCount(received) + '</b><span>获赞与收藏</span></span>' +
+      '</div>' +
     '</div>';
-    html += '<div class="profile-tabs">';
+    // 白色内容区，顶部圆角
+    html += '<div class="profile-content">' +
+      '<div class="profile-tabs-row">';
     tabs.forEach(function (t) {
-      html += '<button class="profile-tab' + (state.profileTab === t[0] ? ' active' : '') + '" data-action="set-profile-tab" data-tab="' + t[0] + '">' + t[1] + (t[0] !== 'NOTES' ? '<span class="lock">🔒</span>' : '') + '</button>';
+      var sel = state.profileTab === t[0];
+      html += '<button class="profile-tab' + (sel ? ' active' : '') + '" data-action="set-profile-tab" data-tab="' + t[0] + '">' +
+        '<span class="profile-tab-label">' + (t[2] ? IC.lock : '') + '<span>' + t[1] + '</span></span>' +
+        '<span class="profile-tab-underline"></span>' +
+      '</button>';
     });
-    html += '</div>';
+    html += '<span class="profile-tab-grow"></span>' +
+      '<button class="profile-search-btn" data-action="open-search" aria-label="搜索">' + IC.search + '</button>' +
+    '</div>' +
+    '<div class="profile-tab-divider"></div>' +
+    '<div class="profile-tab-body">';
     if (state.profileTab === 'NOTES') {
       var list = mine.slice().sort(sortByNew);
-      if (list.length) html += gridHtml(list);
-      else {
-        html += '<div class="empty-state"><b>还没有发布过帖子</b>分享一条新鲜事，让社区认识你。' +
-          '<div style="margin-top:14px"><button class="btn btn-red" data-action="open-sheet">去发布</button></div></div>';
+      html += list.length ? profilePostListHtml(list) : profileEmptyHtml('来聊聊你的副业', '', '去发布', 'profile-go-publish');
+    } else if (state.profileTab === 'COMMENTS') {
+      var myComments = [];
+      allPosts().forEach(function (p) {
+        commentsOf(p).forEach(function (c) {
+          if (c.authorId === 'u_me') myComments.push({ post: p, comment: c });
+        });
+      });
+      if (myComments.length) {
+        html += '<div class="profile-comment-list">';
+        myComments.forEach(function (item) {
+          html += '<div class="profile-comment-card" data-action="open-detail" data-id="' + esc(item.post.id) + '">' +
+            '<div class="profile-comment-text">' + esc(item.comment.text) + '</div>' +
+            '<div class="profile-comment-meta">评论于《' + esc(item.post.title) + '》</div>' +
+          '</div>';
+        });
+        html += '</div>';
+      } else {
+        html += profileEmptyHtml('还没有发表过评论', '去看感兴趣的帖子，留下你的第一条评论', '去逛逛', 'profile-go-home', 'RECOMMEND');
       }
+    } else if (state.profileTab === 'FAVORITES') {
+      var favorites = allPosts().filter(function (p) { return !!state.favorites[p.id]; }).sort(sortByNew);
+      html += favorites.length ? profilePostListHtml(favorites) : profileEmptyHtml('还没有收藏内容', '遇到喜欢的内容点个收藏，方便以后找到', '去逛逛', 'profile-go-home', 'RECOMMEND');
+    } else if (state.profileTab === 'LIKED') {
+      var liked = allPosts().filter(function (p) { return !!state.liked[p.id]; }).sort(sortByNew);
+      html += liked.length ? profilePostListHtml(liked) : profileEmptyHtml('还没有赞过的内容', '给喜欢的帖子点个赞，就会出现在这里', '去逛逛', 'profile-go-home', 'RECOMMEND');
     } else {
-      var emptyMap = {
-        FAVORITES: ['还没有收藏的内容', '遇到喜欢的帖子，点一下收藏就会出现在这里。'],
-        COMMENTS: ['还没有发表评论', '去帖子下面聊两句，评论会出现在这里。'],
-        HISTORY: ['还没有浏览记录', '看过的帖子会出现在这里，方便下次继续阅读。'],
-        LIKES: ['还没有点赞过内容', '遇到好内容，点个赞鼓励一下作者。']
-      };
-      var e = emptyMap[state.profileTab];
-      html += '<div class="empty-state"><b>' + e[0] + '</b>' + e[1] + '<div style="margin-top:14px"><button class="btn btn-outline" data-action="tab-home" data-tab="DISCOVER">去逛逛</button></div></div>';
+      html += profileEmptyHtml('还没有浏览记录', '看过的帖子会出现在这里', '去逛逛', 'profile-go-home', 'RECOMMEND');
     }
-    html += '</div>';
+    html += '</div></div></div>';
     return html;
+  }
+
+  /* ---- 设置页（与 APK v2.1.5 SettingsScreen 对齐） ---- */
+  function settingsHtml() {
+    var latest = state.latestAppVersion;
+    var latestName = latest && latest.versionName ? latest.versionName : '';
+    var sub = state.checkingUpdate
+      ? '正在检查更新…'
+      : (state.updateAvailable && latestName ? '发现新版本 v' + latestName : '当前版本 v' + APP_VERSION + '，点击检查更新');
+    var html = '<div class="settings-page">' +
+      '<div class="settings-topbar">' +
+        '<button class="settings-back" data-action="close-settings" aria-label="返回">' + IC.back + '</button>' +
+        '<span class="settings-title">设置</span>' +
+      '</div>' +
+      '<div class="settings-top-divider"></div>' +
+      '<div class="settings-scroll"><div class="settings-inner">' +
+        '<div class="settings-section-title">关于与更新</div>' +
+        '<button class="settings-card settings-update-card" data-action="open-update-dialog">' +
+          '<span class="settings-update-icon">' + IC.refresh + '</span>' +
+          '<span class="settings-update-body">' +
+            '<span class="settings-update-title">更新版本' + (state.updateAvailable ? '<i class="red-dot"></i>' : '') + '</span>' +
+            '<span class="settings-update-sub' + (state.updateAvailable && latestName ? ' is-new' : '') + '">' + esc(sub) + '</span>' +
+          '</span>' +
+          (state.updateAvailable && latestName ? '<span class="settings-go-update">去更新</span>' : '') +
+          '<span class="settings-chevron">' + IC.chevron + '</span>' +
+        '</button>' +
+        '<div class="settings-card settings-version-row">' +
+          '<span class="settings-version-label">当前版本</span>' +
+          '<span class="settings-version-value">v' + APP_VERSION + '（' + APP_VERSION_CODE + '）</span>' +
+        '</div>' +
+      '</div></div>' +
+    '</div>';
+    return html;
+  }
+
+  function updateDialogHtml() {
+    if (!state.updateDialogVisible || !state.latestAppVersion) return '';
+    var latest = state.latestAppVersion;
+    return '<div class="modal-mask" data-action="update-later">' +
+      '<div class="update-dialog" data-stop="1">' +
+        '<div class="update-dialog-title">发现新版本 v' + esc(latest.versionName) + '</div>' +
+        '<div class="update-dialog-body">' +
+          '<div class="update-dialog-current">当前版本：v' + APP_VERSION + '</div>' +
+          (latest.notes ? '<div class="update-dialog-notes">' + esc(latest.notes) + '</div>' : '') +
+          '<div class="update-dialog-tip">点击「立即更新」将打开浏览器下载新版安装包。</div>' +
+        '</div>' +
+        '<div class="update-dialog-actions">' +
+          '<button class="update-dialog-btn subtle" data-action="update-later">稍后再说</button>' +
+          '<button class="update-dialog-btn primary" data-action="update-now">立即更新</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
   }
 
   /* ---------------------------------------------------------------------
@@ -900,6 +1092,7 @@
       case 'market': return marketHtml();
       case 'messages': return messagesHtml();
       case 'profile': return profileHtml();
+      case 'settings': return settingsHtml();
       case 'publish': return composeHtml();
       default: return homeHtml();
     }
@@ -917,7 +1110,38 @@
     else html = commHtml + detailHtml;
     html += searchOverlayHtml();
     html += sheetHtml();
+    html += updateDialogHtml();
     return html;
+  }
+
+  function showRefreshRing() {
+    if (!elRefresh) return;
+    clearTimeout(refreshTimer);
+    clearTimeout(refreshHideTimer);
+    elRefresh.classList.toggle('below-subbar', !!document.getElementById('subbar'));
+    elRefresh.hidden = false;
+    elRefresh.classList.remove('show');
+    // 强制重排以重新播放动画
+    void elRefresh.offsetWidth;
+    elRefresh.classList.add('show');
+    refreshTimer = setTimeout(function () {
+      elRefresh.classList.remove('show');
+      refreshHideTimer = setTimeout(function () { elRefresh.hidden = true; }, 180);
+    }, 850);
+  }
+
+  function triggerRefresh() {
+    showRefreshRing();
+  }
+
+  function openHomeFeed(refresh) {
+    state.view = 'home';
+    state.homeTab = 'DISCOVER';
+    state.discoverTab = 'RECOMMEND';
+    state.channelCommunityId = null;
+    closeSubbar();
+    render({ resetScroll: true });
+    if (refresh !== false) triggerRefresh();
   }
 
   function render(opts) {
@@ -954,6 +1178,12 @@
    * 事件：点击
    * ------------------------------------------------------------------- */
   document.addEventListener('click', function (e) {
+    if (Date.now() < suppressClickUntil) {
+      suppressClickUntil = 0;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     var stopEl = e.target.closest('[data-stop]');
     var actEl = e.target.closest('[data-action]');
     if (!actEl) return;
@@ -968,6 +1198,7 @@
       state.homeTab = tab;
       closeSubbar();
       render({ resetScroll: true });
+      triggerRefresh();
       return;
     }
     if (action === 'tab-discover') {
@@ -977,26 +1208,19 @@
       state.discoverTab = actEl.dataset.tab;
       closeSubbar();
       render({ resetScroll: true });
+      triggerRefresh();
       return;
     }
     if (action === 'nav-view') {
       var v = actEl.dataset.view;
       if (v === 'home') {
-        if (state.view === 'home') {
-          state.homeTab = 'DISCOVER';
-          state.channelCommunityId = null;
-          closeSubbar();
-          render({ resetScroll: true });
-        } else {
-          state.view = 'home';
-          closeSubbar();
-          render({ resetScroll: true });
-        }
+        openHomeFeed(true);
         return;
       }
       state.view = v;
       closeSubbar();
       render({ resetScroll: true });
+      if (v === 'profile') checkForUpdate(true);
       return;
     }
     if (action === 'open-search') {
@@ -1228,6 +1452,8 @@
         favorites: 0,
         comments: [],
         hotScore: 99999,
+        views: 0,
+        isLocal: true,
         createdAt: Date.now()
       };
       state.userPosts.unshift(newPost);
@@ -1246,10 +1472,50 @@
       return;
     }
     if (action === 'set-profile-tab') {
-      var pt = actEl.dataset.tab;
-      if (pt !== 'NOTES') { toast('内测阶段暂未开放该功能'); return; }
-      state.profileTab = pt;
+      state.profileTab = actEl.dataset.tab;
       render();
+      return;
+    }
+    if (action === 'open-settings') {
+      state.view = 'settings';
+      closeSubbar();
+      render({ resetScroll: true });
+      checkForUpdate(true);
+      return;
+    }
+    if (action === 'close-settings') {
+      state.view = 'profile';
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'open-update-dialog') {
+      openUpdateDialog();
+      return;
+    }
+    if (action === 'update-later') {
+      state.updateDialogVisible = false;
+      render();
+      return;
+    }
+    if (action === 'update-now') {
+      var url = state.latestAppVersion && state.latestAppVersion.apkUrl;
+      state.updateDialogVisible = false;
+      render();
+      if (url) window.open(url, '_blank');
+      return;
+    }
+    if (action === 'logout') {
+      toast('网页演示版已模拟退出登录');
+      return;
+    }
+    if (action === 'profile-go-publish') {
+      state.view = 'publish';
+      state.composeCommunity = 'c_resource';
+      render({ resetScroll: true });
+      return;
+    }
+    if (action === 'profile-go-home') {
+      openHomeFeed(true);
       return;
     }
     if (action === 'mark-all-read') {
@@ -1328,8 +1594,64 @@
   document.addEventListener('scroll', onScroll, true);
 
   /* ---------------------------------------------------------------------
+   * 下拉刷新（仅首页发现/关注/社区列表）
+   * ------------------------------------------------------------------- */
+  var pullStartY = null;
+  var pullStartX = 0;
+  var pullArmed = false;
+  function canPullRefresh() {
+    return state.view === 'home' && (elContent.scrollTop || 0) <= 0;
+  }
+  function pullStart(y, x) {
+    if (!canPullRefresh()) { pullStartY = null; return; }
+    pullStartY = y;
+    pullStartX = x;
+    pullArmed = false;
+  }
+  function pullMove(y, x) {
+    if (pullStartY == null) return;
+    var dy = y - pullStartY;
+    var dx = Math.abs(x - pullStartX);
+    if (dy > 12 && dy > dx * 1.2 && canPullRefresh()) {
+      if (dy > 70) pullArmed = true;
+    }
+  }
+  function pullEnd() {
+    if (pullStartY == null) return;
+    var fire = pullArmed;
+    pullStartY = null;
+    pullArmed = false;
+    if (fire) {
+      suppressClickUntil = Date.now() + 350;
+      triggerRefresh();
+    }
+  }
+  elContent.addEventListener('touchstart', function (e) {
+    if (!e.touches || e.touches.length !== 1) { pullStartY = null; return; }
+    pullStart(e.touches[0].clientY, e.touches[0].clientX);
+  }, { passive: true });
+  elContent.addEventListener('touchmove', function (e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    pullMove(e.touches[0].clientY, e.touches[0].clientX);
+  }, { passive: true });
+  elContent.addEventListener('touchend', pullEnd);
+  elContent.addEventListener('touchcancel', pullEnd);
+  elContent.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, input, textarea, a, .detail-actionbar')) return;
+    pullStart(e.clientY, e.clientX);
+  });
+  elContent.addEventListener('mousemove', function (e) {
+    if (e.buttons !== 1) { if (pullStartY != null) pullEnd(); return; }
+    pullMove(e.clientY, e.clientX);
+  });
+  elContent.addEventListener('mouseup', pullEnd);
+  elContent.addEventListener('mouseleave', pullEnd);
+
+  /* ---------------------------------------------------------------------
    * 启动
    * ------------------------------------------------------------------- */
   render();
-  window.__GUATIAO__ = { state: state, render: render, openDetail: function (id) { state.detailPostId = id; render({ resetDetail: true }); } };
+  checkForUpdate(true);
+  window.__GUATIAO__ = { state: state, render: render, openDetail: function (id) { state.detailPostId = id; render({ resetDetail: true }); }, triggerRefresh: triggerRefresh, checkForUpdate: checkForUpdate, openHomeFeed: openHomeFeed };
 })();

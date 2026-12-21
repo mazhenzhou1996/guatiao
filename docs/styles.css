@@ -1,4 +1,4 @@
-/* 瓜条网页版 · 样式（竖屏优先，对齐 App v2.1.0 视觉） */
+/* 瓜条网页版 · 样式（竖屏优先，对齐 App v2.1.5 视觉） */
 :root {
   --orange: #FF6900;
   --ink: #1D1B18;
@@ -116,8 +116,8 @@ img, svg { display: block; }
   height: 38px;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 0 16px;
+  gap: 32px;
+  padding: 0 28px;
   overflow-x: auto;
   white-space: nowrap;
   background: #fff;
@@ -133,7 +133,8 @@ img, svg { display: block; }
 }
 .sub-tab {
   position: relative;
-  font-size: 14.5px;
+  font-size: 17px;
+  font-weight: 400;
   color: var(--ink-soft);
   padding: 2px 0;
   flex: 0 0 auto;
@@ -141,19 +142,10 @@ img, svg { display: block; }
 }
 .sub-tab.active {
   color: var(--ink);
-  font-weight: 800;
+  font-size: 19px;
+  font-weight: 700;
 }
-.sub-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--orange);
-  transform: translateX(-50%);
-}
+.sub-tab.active::after { display: none; }
 
 /* ---------- 内容区 ---------- */
 .content {
@@ -163,7 +155,10 @@ img, svg { display: block; }
   background: #fff;
   overscroll-behavior: contain;
   scroll-behavior: auto;
+  -webkit-user-select: none;
+  user-select: none;
 }
+.content input, .content textarea { -webkit-user-select: text; user-select: text; }
 .page-pad { padding: 0 12px 24px; }
 .section-title {
   font-size: 16px;
@@ -676,35 +671,35 @@ img, svg { display: block; }
 /* ---------- 底部导航 ---------- */
 .bottombar {
   flex: 0 0 auto;
-  height: 56px;
-  border-top: 1px solid var(--line-soft);
+  height: 50px;
+  border-top: 1px solid #EDEAE4;
   background: #fff;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  padding: 0 4px 2px;
+  padding: 0;
   z-index: 25;
 }
 .bottombar.hidden { display: none; }
-.bottom-item {
-  flex: 1;
+.bottom-text-item {
+  flex: 1 1 0;
   height: 100%;
+  border: none;
+  background: none;
+  padding: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  color: var(--ink-faint);
-  font-size: 10.5px;
-  font-weight: 600;
   position: relative;
+  color: #635D55;
+  font-size: 17px;
+  font-weight: 400;
+  white-space: nowrap;
 }
-.bottom-item svg { width: 23px; height: 23px; }
-.bottom-item.active { color: var(--ink); font-weight: 800; }
-.bottom-item .badge {
+.bottom-text-item.active { color: var(--ink); font-size: 19px; font-weight: 700; }
+.bottom-badge {
   position: absolute;
   top: 6px;
-  left: calc(50% + 7px);
+  left: calc(50% + 14px);
   min-width: 15px;
   height: 15px;
   padding: 0 4px;
@@ -718,17 +713,19 @@ img, svg { display: block; }
   justify-content: center;
 }
 .bottom-plus {
-  flex: 0 0 54px;
-  height: 36px;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 31px;
+  border: none;
   border-radius: 10px;
-  background: var(--red);
+  background: #FF2442;
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 5px 14px rgba(255, 36, 66, .3);
+  padding: 0;
 }
-.bottom-plus svg { width: 23px; height: 23px; }
+.bottom-plus svg { width: 19px; height: 19px; }
 
 /* ---------- 覆盖层 ---------- */
 .overlay {
@@ -1157,86 +1154,455 @@ img, svg { display: block; }
   background: var(--red);
 }
 
-/* ---------- 我的 ---------- */
-.profile-page { padding-bottom: 30px; }
-.profile-banner {
-  height: 96px;
-  background: linear-gradient(135deg, #FF8A3D 0%, #FF6900 48%, #E23A2E 100%);
-  position: relative;
-}
-.profile-banner::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 82% 20%, rgba(255,255,255,.32), transparent 42%);
-}
-.profile-main {
-  padding: 0 16px;
-  margin-top: -28px;
-  position: relative;
-  z-index: 2;
-}
-.profile-avatar {
-  width: 66px;
-  height: 66px;
+/* ---------- 我的（对齐 APK v2.1.5 ProfileScreen） ---------- */
+.red-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  border: 3px solid #fff;
-  background: var(--orange);
-  color: #fff;
-  font-size: 26px;
-  font-weight: 800;
+  background: #FF2442;
+  flex: 0 0 auto;
+}
+.profile-page {
+  height: 100%;
   display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+}
+.profile-header {
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, #8A7C70 0%, #5D534B 100%);
+  padding: 34px 20px 40px;
+  color: #fff;
+}
+.profile-header-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.profile-avatar-upload {
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: #4A413B;
+  border: 1.5px solid rgba(255,255,255,.55);
+  color: rgba(255,255,255,.9);
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(0,0,0,.1);
+  gap: 2px;
+  padding: 0;
 }
-.profile-name-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.profile-name { font-size: 19px; font-weight: 800; }
-.profile-id { font-size: 12px; color: var(--ink-faint); margin-top: 3px; }
-.profile-bio { font-size: 13px; color: var(--ink-soft); line-height: 1.6; margin: 8px 0 12px; }
-.profile-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+.profile-avatar-upload svg { width: 24px; height: 24px; }
+.profile-avatar-upload span { font-size: 10px; color: rgba(255,255,255,.85); line-height: 1.2; }
+.profile-main-info { flex: 1 1 auto; min-width: 0; }
+.profile-name-row { display: flex; align-items: center; gap: 8px; }
+.profile-name {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-edit-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: rgba(255,255,255,.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.profile-edit-btn svg { width: 18px; height: 18px; }
+.profile-id-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: nowrap; min-width: 0; }
+.profile-id { font-size: 12px; color: rgba(255,255,255,.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.profile-logout {
+  border: none;
+  border-radius: 999px;
+  background: rgba(255,255,255,.18);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  line-height: 1.3;
+  flex: 0 0 auto;
+}
+.profile-settings-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line-soft);
-  border-bottom: 1px solid var(--line-soft);
+  border: none;
+  border-radius: 999px;
+  background: rgba(255,255,255,.18);
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
 }
-.profile-stat { text-align: center; }
-.profile-stat b { display: block; font-size: 16px; font-weight: 800; color: var(--ink); }
-.profile-stat span { font-size: 11px; color: var(--ink-faint); }
-.profile-actions { display: flex; gap: 8px; padding: 12px 0 4px; }
-.profile-actions .btn { flex: 1; padding: 9px 0; font-size: 13px; }
-.profile-tabs {
+.profile-settings-btn svg { width: 16px; height: 16px; }
+.profile-settings-btn .red-dot { margin-left: 1px; }
+.profile-stats-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.profile-stat-inline { display: inline-flex; align-items: baseline; gap: 3px; }
+.profile-stat-inline b { font-size: 16px; font-weight: 700; color: #fff; }
+.profile-stat-inline span { font-size: 12.5px; color: rgba(255,255,255,.78); }
+
+.profile-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: -18px;
+  border-radius: 18px 18px 0 0;
+  background: #fff;
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+.profile-tabs-row {
+  flex: 0 0 auto;
+  height: 46px;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 12px 16px 0;
-  border-bottom: 1px solid var(--line-soft);
-  overflow-x: auto;
-  white-space: nowrap;
+  padding: 0 20px;
+  overflow: hidden;
 }
 .profile-tab {
   position: relative;
-  padding: 4px 0 10px;
-  font-size: 14px;
-  color: var(--ink-faint);
-  font-weight: 600;
+  height: 46px;
+  padding: 0 22px 0 0;
+  border: none;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  color: #8A8A8A;
+  font-size: 15px;
+  font-weight: 400;
 }
-.profile-tab.active { color: var(--ink); font-weight: 800; }
-.profile-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 18px;
+.profile-tab-label { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.profile-tab-label svg { width: 12px; height: 12px; }
+.profile-tab.active { color: var(--ink); font-weight: 700; }
+.profile-tab-underline {
+  display: block;
+  width: 0;
   height: 3px;
+  margin-top: 6px;
   border-radius: 2px;
-  background: var(--orange);
-  transform: translateX(-50%);
+  background: #FF2442;
 }
-.profile-tab .lock { font-size: 10px; margin-left: 2px; vertical-align: 1px; }
+.profile-tab.active .profile-tab-underline { width: 20px; }
+.profile-tab-grow { flex: 1 1 auto; }
+.profile-search-btn {
+  flex: 0 0 auto;
+  border: none;
+  background: none;
+  padding: 4px 0 4px 8px;
+  color: #635D55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.profile-search-btn svg { width: 22px; height: 22px; }
+.profile-tab-divider { flex: 0 0 auto; height: 1px; background: #F0F0F0; }
+.profile-tab-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.profile-post-list {
+  padding: 2px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.profile-post-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #EDEAE4;
+  background: #fff;
+  cursor: pointer;
+}
+.profile-post-cover {
+  flex: 0 0 96px;
+  width: 96px;
+  height: 128px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.profile-post-cover .cover {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 10px;
+}
+.profile-post-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 128px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.profile-post-title {
+  font-size: 15.5px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.profile-post-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.profile-post-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #7F7B75;
+  font-size: 12px;
+}
+.profile-post-stat svg { width: 15px; height: 15px; color: #9A9690; }
+.profile-post-stat.liked, .profile-post-stat.liked svg { color: #F04444; }
+.profile-post-stat.faved, .profile-post-stat.faved svg { color: #E2691E; }
+
+.profile-empty {
+  padding: 60px 20px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.profile-empty-icon { color: #D8D8D8; display: inline-flex; }
+.profile-empty-icon svg { width: 84px; height: 84px; }
+.profile-empty-title {
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.profile-empty-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #635D55;
+}
+.profile-empty-btn {
+  margin-top: 16px;
+  padding: 8px 26px;
+  border-radius: 22px;
+  border: 1px solid #DDDDDD;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.profile-comment-list {
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.profile-comment-card {
+  background: #FAFAFA;
+  border-radius: 10px;
+  padding: 12px;
+  cursor: pointer;
+}
+.profile-comment-text { font-size: 13px; line-height: 19px; color: var(--ink); }
+.profile-comment-meta {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: #9A9690;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 设置页（对齐 APK v2.1.5 SettingsScreen） ---------- */
+.settings-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #F7F5F2;
+}
+.settings-topbar {
+  flex: 0 0 auto;
+  height: 56px;
+  background: #fff;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.settings-back {
+  border: none;
+  background: none;
+  padding: 8px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+.settings-back svg { width: 24px; height: 24px; }
+.settings-title { font-size: 20px; font-weight: 700; color: var(--ink); }
+.settings-top-divider { flex: 0 0 auto; height: 1px; background: #EDEAE4; }
+.settings-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 24px;
+}
+.settings-inner { width: 100%; max-width: 760px; margin: 0 auto; }
+.settings-section-title {
+  padding: 0 0 10px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #635D55;
+}
+.settings-card {
+  width: 100%;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #EDEAE4;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+.settings-update-card { gap: 14px; cursor: pointer; }
+.settings-update-icon {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #FFEEF1;
+  color: #FF2442;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-update-icon svg { width: 22px; height: 22px; }
+.settings-update-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.settings-update-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.settings-update-title .red-dot { width: 9px; height: 9px; }
+.settings-update-sub { margin-top: 4px; font-size: 12.5px; color: #635D55; }
+.settings-update-sub.is-new { color: #FF2442; }
+.settings-go-update { font-size: 13px; font-weight: 600; color: #FF2442; margin-right: 2px; flex: 0 0 auto; }
+.settings-chevron { color: #958D82; display: inline-flex; flex: 0 0 auto; }
+.settings-chevron svg { width: 22px; height: 22px; }
+.settings-version-row {
+  margin-top: 14px;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+.settings-version-label { font-size: 15px; font-weight: 500; color: var(--ink); }
+.settings-version-value { font-size: 13.5px; color: #635D55; }
+
+/* ---------- 版本更新弹窗 ---------- */
+.modal-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0,0,0,.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: fadeIn .16s ease;
+}
+.update-dialog {
+  width: 100%;
+  max-width: 320px;
+  border-radius: 18px;
+  background: #fff;
+  padding: 22px 22px 12px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.22);
+}
+.update-dialog-title { font-size: 19px; font-weight: 700; color: var(--ink); }
+.update-dialog-body { margin-top: 12px; }
+.update-dialog-current { font-size: 13px; color: #635D55; }
+.update-dialog-notes { margin-top: 8px; font-size: 14px; line-height: 21px; color: var(--ink); }
+.update-dialog-tip { margin-top: 10px; font-size: 12px; color: #958D82; }
+.update-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.update-dialog-btn {
+  border: none;
+  background: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.update-dialog-btn.subtle { color: #635D55; }
+.update-dialog-btn.primary { color: #FF2442; font-weight: 700; }
+
+/* ---------- 顶部刷新圈（对齐 APK PullToRefresh 指示器） ---------- */
+.refresh-indicator {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0,0,0,.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease;
+}
+.refresh-indicator[hidden] { display: none; }
+.refresh-indicator.below-subbar { top: 94px; }
+.refresh-indicator.show { opacity: 1; }
+.refresh-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.6px solid rgba(255,36,66,.18);
+  border-top-color: #FF2442;
+  animation: refreshSpin .7s linear infinite;
+}
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
 
 /* ---------- 搜索页 ---------- */
 .search-page { padding: 0 0 30px; }

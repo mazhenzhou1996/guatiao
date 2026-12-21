@@ -415,11 +415,52 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
       ? proposedStateRaw.deletedPostIds.filter((id) => typeof id === "string" && id.length > 0)
       : []),
   ]);
-  // 已删除的测试帖/演示帖及关联内容不再接受旧客户端回传，直接忽略。
-  const proposedState = tombstones.size ? {
+  // 评论删除墓碑：只允许删除当前账号自己的评论；删除父评论时连带删除其子回复。
+  const oldCommentAuthors = new Map();
+  const oldCommentParents = new Map();
+  if (oldShared && Array.isArray(oldShared.posts)) {
+    for (const post of oldShared.posts) {
+      for (const comment of post?.comments ?? []) {
+        if (!comment || typeof comment.id !== "string") continue;
+        oldCommentAuthors.set(comment.id, comment.authorId);
+        oldCommentParents.set(comment.id, comment.parentId ?? null);
+      }
+    }
+  }
+  const commentTombstones = new Set(
+    oldShared && Array.isArray(oldShared.deletedCommentIds)
+      ? oldShared.deletedCommentIds.filter((id) => typeof id === "string" && id.length > 0)
+      : []
+  );
+  if (proposedStateRaw && Array.isArray(proposedStateRaw.deletedCommentIds)) {
+    for (const id of proposedStateRaw.deletedCommentIds) {
+      if (typeof id !== "string" || id.length === 0 || commentTombstones.has(id)) continue;
+      if (!oldCommentAuthors.has(id)) continue;
+      if (oldCommentAuthors.get(id) === account.id) commentTombstones.add(id);
+    }
+  }
+  if (commentTombstones.size) {
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const [id, parentId] of oldCommentParents.entries()) {
+        if (!commentTombstones.has(id) && parentId && commentTombstones.has(parentId)) {
+          commentTombstones.add(id);
+          expanded = true;
+        }
+      }
+    }
+  }
+  // 已删除的测试帖/演示帖/评论及关联内容不再接受旧客户端回传，直接忽略。
+  const proposedState = (tombstones.size || commentTombstones.size) ? {
     ...proposedStateRaw,
     posts: Array.isArray(proposedStateRaw?.posts)
-      ? proposedStateRaw.posts.filter((p) => p && !tombstones.has(p.id)) : proposedStateRaw?.posts,
+      ? proposedStateRaw.posts
+          .filter((p) => p && !tombstones.has(p.id))
+          .map((p) => commentTombstones.size && Array.isArray(p.comments)
+            ? { ...p, comments: p.comments.filter((c) => c && !commentTombstones.has(c.id)) }
+            : p)
+      : proposedStateRaw?.posts,
     bounties: Array.isArray(proposedStateRaw?.bounties)
       ? proposedStateRaw.bounties.filter((b) => b && !tombstones.has(b.id)) : proposedStateRaw?.bounties,
     resources: Array.isArray(proposedStateRaw?.resources)
@@ -574,7 +615,9 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
   const oldLiked = new Set(overlayOld.likedPosts.filter((id) => oldPosts.has(id)));
   const oldFav = new Set(overlayOld.favPosts.filter((id) => oldPosts.has(id)));
   const oldCommentIds = new Set();
-  for (const post of old.posts) for (const comment of post.comments ?? []) oldCommentIds.add(comment.id);
+  for (const post of old.posts) for (const comment of post.comments ?? []) {
+    if (!commentTombstones.has(comment.id)) oldCommentIds.add(comment.id);
+  }
   const oldLikedComments = new Set(overlayOld.likedComments.filter((id) => oldCommentIds.has(id)));
   // likedComments 可包含本次新增评论的 id（评论后立刻自赞被合并同步）：
   // 新增评论的 likes 在合并时按 0/1 计算；伪造评论会在下面逐条校验时被拒。
@@ -585,8 +628,12 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
     if (tombstones.has(oldPost.id)) continue;
     const post = clone(oldPost);
     const proposedPost = proposedPosts.get(oldPost.id);
+    if (proposedPost && Number.isInteger(proposedPost.views)) {
+      // 阅读数只增不减，接受客户端累计的点击阅读数。
+      post.views = Math.max(Number.isInteger(oldPost.views) ? oldPost.views : 0, proposedPost.views);
+    }
     const oldComments = mapById(asArray(oldPost.comments ?? [], "old.comments"), "old.comments");
-    const comments = (oldPost.comments ?? []).map((comment) => {
+    const comments = (oldPost.comments ?? []).filter((comment) => comment && !commentTombstones.has(comment.id)).map((comment) => {
       const kept = clone(comment);
       const delta = (likedComments.has(comment.id) ? 1 : 0) - (oldLikedComments.has(comment.id) ? 1 : 0);
       kept.likes = Math.max(0, (Number.isInteger(comment.likes) ? comment.likes : 0) + delta);
@@ -1051,6 +1098,7 @@ export function guardedTransition({ oldShared, oldOverlay, proposedState: propos
       ...(old.reviews ?? []).filter((r) => r && !deletedResourceIds.has(r.resourceId)).map((r) => clone(r)),
     ],
     deletedPostIds: [...tombstones],
+    deletedCommentIds: [...commentTombstones],
     wallet: defaultOverlay().wallet,
     ledger: [],
     messages: [],

@@ -123,7 +123,7 @@ fun PublishScreen(vm: CommunityViewModel) {
         }
     }
 
-    val communities = vm.state.communities
+    val communities = vm.state.communities.filter { it.id != "c_wool" && it.id != "c_zhihu" }
     // 话题联想词库：社区帖子已有标签 + 常用词。
     val topicSuggestions = remember(vm.state.posts) {
         (

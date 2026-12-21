@@ -142,11 +142,9 @@ private fun staleAllowed(post: Post, now: Long, config: RecommendationConfig): B
 private fun matchesTab(post: Post, tab: DiscoverTab): Boolean {
     if (post.kind == PostKind.BOUNTY) return false
     return when (tab) {
-        DiscoverTab.RECOMMEND, DiscoverTab.HOT -> true
+        DiscoverTab.RECOMMEND -> true
         DiscoverTab.GOSSIP -> post.communityId == "c_gossip"
         DiscoverTab.RESOURCE -> post.kind == PostKind.RESOURCE
-        DiscoverTab.WOOL -> post.communityId == "c_wool" ||
-            normalizedTags(post.tags).any { it.contains("羊毛") || it.contains("优惠") }
         DiscoverTab.ZHIHU -> post.kind == PostKind.QUESTION
     }
 }
@@ -372,10 +370,8 @@ class FeedRecommendationEngine(private val config: RecommendationConfig = Recomm
     private fun weightsFor(tab: DiscoverTab, coldStart: Boolean): RecommendationWeights {
         val w = when (tab) {
             DiscoverTab.RECOMMEND -> config.weights
-            DiscoverTab.HOT -> RecommendationWeights(0.15, 0.45, 0.30, 0.05, 0.05)
             DiscoverTab.GOSSIP -> RecommendationWeights(0.20, 0.30, 0.35, 0.05, 0.10)
             DiscoverTab.RESOURCE -> RecommendationWeights(0.20, 0.40, 0.20, 0.10, 0.10)
-            DiscoverTab.WOOL -> RecommendationWeights(0.20, 0.35, 0.30, 0.05, 0.10)
             DiscoverTab.ZHIHU -> RecommendationWeights(0.20, 0.45, 0.25, 0.05, 0.05)
         }
         return if (!coldStart) w else RecommendationWeights(

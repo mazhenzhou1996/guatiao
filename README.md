@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.1.9（联网版，约 17MB）**：[guatiao-v2.1.9.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.9.apk)
+- **最新版本 v2.2.0（联网版，约 17MB）**：[guatiao-v2.2.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.2.0/guatiao-v2.2.0.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.2.0.apk)
+- 历史版本 v2.1.9：[guatiao-v2.1.9.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.9.apk)
 - 历史版本 v2.1.8：[guatiao-v2.1.8.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.8/guatiao-v2.1.8.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.8.apk)
 - 历史版本 v2.1.7：[guatiao-v2.1.7.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.7/guatiao-v2.1.7.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.7.apk)
 - 历史版本 v2.1.6：[guatiao-v2.1.6.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.6/guatiao-v2.1.6.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.6.apk) ｜ [蓝奏云下载（密码：b88n）](https://wwatu.lanzouv.com/iKLgF4kd19jc)
@@ -21,6 +22,18 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.2.0（2026-12-21）
+
+- 新增「消息」主页，以及「收到的赞和收藏」「收到的评论和@」两个全屏二级页面
+- 评论、点赞、收藏不再弹出通知栏提醒，只在对应消息页显示
+- 「评论和@」「赞和收藏」图标右上角新增红色 `+数字` 角标，显示各自消息数量
+- 点击「我 → 评论」中的评论或回复，自动跳转帖子详情并展开、定位到对应评论位置
+- 每次点击帖子、资源或悬赏卡片，阅读数增加 1，并保留本机累计阅读数
+- 首页「发现」去掉「热点」「羊毛」，保留推荐、吃瓜、资源、知乎
+- 首页「社区」展示瓜条社区、吃瓜、资源、知乎四个入口
+- 发帖页社区选择去掉「羊毛」「知乎」，仅保留全部、吃瓜、资源
+- 移除未采用的修改帖子功能，个人帖子卡片仅保留红色删除图标
 
 ### v2.1.9（2026-12-21）
 

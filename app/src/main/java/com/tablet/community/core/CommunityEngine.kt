@@ -26,11 +26,13 @@ class CommunityEngine {
         is CommunityAction.ToggleCommunityJoin -> toggleCommunityJoin(state, action)
         is CommunityAction.ToggleFollow -> toggleFollow(state, action)
         is CommunityAction.ToggleLike -> toggleLike(state, action)
+        is CommunityAction.IncreaseView -> increaseView(state, action)
         is CommunityAction.ToggleFavorite -> toggleFavorite(state, action)
         is CommunityAction.AddComment -> addComment(state, action, now)
         is CommunityAction.ToggleCommentLike -> toggleCommentLike(state, action)
         is CommunityAction.Publish -> publish(state, action.draft, now)
         is CommunityAction.DeletePost -> deletePost(state, action)
+        is CommunityAction.DeleteComment -> deleteComment(state, action)
         is CommunityAction.SubmitBounty -> submitBounty(state, action, now)
         is CommunityAction.AdoptSubmission -> adoptSubmission(state, action, now)
         is CommunityAction.ReturnSubmission -> returnSubmission(state, action, now)
@@ -87,6 +89,14 @@ class CommunityEngine {
         }
         val newState = state.copy(followedUserIds = newFollowIds, users = newUsers)
         return success(newState, if (wasFollowing) "已取消关注 ${target.name}" else "已关注 ${target.name}")
+    }
+
+    /** 每次点击进入帖子详情，阅读量 +1。 */
+    private fun increaseView(state: AppState, action: CommunityAction.IncreaseView): EngineResult {
+        val post = state.post(action.postId) ?: return fail(state, "帖子不存在")
+        val updated = post.copy(views = post.views + 1)
+        val newState = state.copy(posts = state.posts.map { if (it.id == post.id) updated else it })
+        return success(newState, "")
     }
 
     private fun toggleLike(state: AppState, action: CommunityAction.ToggleLike): EngineResult {
@@ -174,6 +184,32 @@ class CommunityEngine {
             deletedPostIds = newDeletedIds
         )
         return success(newState, "帖子已删除")
+    }
+
+    /** 删除自己的评论及该评论下所有子回复，记录墓碑 id 防止旧快照回传复活。 */
+    private fun deleteComment(state: AppState, action: CommunityAction.DeleteComment): EngineResult {
+        val post = state.post(action.postId) ?: return fail(state, "帖子不存在")
+        val target = post.comments.firstOrNull { it.id == action.commentId }
+            ?: return fail(state, "评论不存在")
+        if (target.authorId != ME_ID) return fail(state, "只能删除自己的评论")
+        val removed = mutableSetOf(target.id)
+        var changed = true
+        while (changed) {
+            changed = false
+            for (c in post.comments) {
+                val parent = c.parentId
+                if (!removed.contains(c.id) && parent != null && removed.contains(parent)) {
+                    removed.add(c.id)
+                    changed = true
+                }
+            }
+        }
+        val updatedPost = post.copy(comments = post.comments.filterNot { it.id in removed })
+        val newState = state.copy(
+            posts = state.posts.map { if (it.id == post.id) updatedPost else it },
+            deletedCommentIds = (state.deletedCommentIds + removed).distinct()
+        )
+        return success(newState, "评论已删除")
     }
 
     // ---------------------------------------------------------------------

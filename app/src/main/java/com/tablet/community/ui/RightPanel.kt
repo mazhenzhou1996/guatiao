@@ -3,12 +3,15 @@ package com.tablet.community.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +32,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -84,6 +90,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,9 +100,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import android.widget.Toast
@@ -133,9 +145,9 @@ fun DetailOverlay(vm: CommunityViewModel) {
     val target = vm.selectedDetail ?: return
     BackHandler { vm.closeDetail() }
     Surface(modifier = Modifier.fillMaxSize(), color = PanelBg) {
-        key(target.type, target.id) {
+        key(target.type, target.id, target.commentId) {
             when (target.type) {
-                TargetType.POST -> PostDetailPanel(vm, target.id)
+                TargetType.POST -> PostDetailPanel(vm, target.id, target.commentId)
                 TargetType.RESOURCE -> ResourceDetailPanel(vm, target.id)
                 TargetType.BOUNTY -> BountyDetailPanel(vm, target.id)
             }
@@ -163,9 +175,9 @@ fun RightPanel(vm: CommunityViewModel, modifier: Modifier = Modifier) {
             vm.destination == AppDestination.PUBLISH -> PublishGuidePanel(vm)
             vm.destination == AppDestination.MESSAGES -> MessagesGuidePanel(vm)
             vm.destination == AppDestination.PROFILE -> BoundaryPanel(vm)
-            target != null -> key(target.type, target.id) {
+            target != null -> key(target.type, target.id, target.commentId) {
                 when (target.type) {
-                    TargetType.POST -> PostDetailPanel(vm, target.id)
+                    TargetType.POST -> PostDetailPanel(vm, target.id, target.commentId)
                     TargetType.RESOURCE -> ResourceDetailPanel(vm, target.id)
                     TargetType.BOUNTY -> BountyDetailPanel(vm, target.id)
                 }
@@ -469,7 +481,7 @@ internal val ipRegionPool = listOf("山东", "北京", "广东", "浙江", "江�
 internal fun ipRegionOf(seed: String): String = ipRegionPool[(seed.hashCode() and 0x7FFFFFFF) % ipRegionPool.size]
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
+private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusCommentId: String? = null) {
     val state = vm.state
     val post = state.post(postId)
     if (post == null) {
@@ -494,17 +506,57 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
     val scroll = rememberScrollState()
     val commentFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var composerBounds by remember(post.id) { mutableStateOf<Rect?>(null) }
     val firstMedia = post.media.firstOrNull()
     var mediaSheetOpen by remember(post.id) { mutableStateOf(false) }
     var actionComment by remember(post.id) { mutableStateOf<Comment?>(null) }
     var favoritedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
     var dislikedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
     var collectTip by remember(post.id) { mutableStateOf<String?>(null) }
+    var threadShowCount by remember(post.id) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    val targetCommentBringIntoView = remember(post.id, focusCommentId) { BringIntoViewRequester() }
     LaunchedEffect(collectTip) {
         if (collectTip != null) {
             delay(1500)
             collectTip = null
         }
+    }
+    // 从「我 → 评论」进入时：先展开目标回复所在的楼层，再滚动到这条评论的位置。
+    LaunchedEffect(post.id, focusCommentId) {
+        val targetId = focusCommentId ?: return@LaunchedEffect
+        val all = post.comments
+        val target = all.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        var root = target
+        val seen = mutableSetOf<String>()
+        while (!root.parentId.isNullOrEmpty() && seen.add(root.id)) {
+            val parent = all.firstOrNull { it.id == root.parentId } ?: break
+            root = parent
+        }
+        if (root.id != target.id) {
+            val replies = all.filter { it.parentId == root.id }.sortedBy { it.createdAt }
+            val directIndex = replies.indexOfFirst { it.id == target.id }
+            var needed = 1
+            if (directIndex >= 0) {
+                needed = directIndex + 1
+            } else {
+                val parent = all.firstOrNull { it.id == target.parentId }
+                val parentIndex = replies.indexOfFirst { it.id == parent?.id }
+                if (parent != null && parentIndex >= 0) {
+                    val nested = all.filter { it.parentId == parent.id }.sortedBy { it.createdAt }
+                    val nestedIndex = nested.indexOfFirst { it.id == target.id }
+                    if (nestedIndex >= 0) needed = maxOf(parentIndex + 1, nestedIndex + 1)
+                }
+            }
+            val current = threadShowCount[root.id] ?: 1
+            if (needed > current) {
+                threadShowCount = threadShowCount + (root.id to needed)
+            }
+        }
+        withFrameNanos { }
+        withFrameNanos { }
+        delay(60)
+        runCatching { targetCommentBringIntoView.bringIntoView() }
     }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -526,8 +578,19 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
             replyTo = null
             replyTargetId = null
             composerExpanded = false
+            focusManager.clearFocus()
             keyboard?.hide()
         }
+    }
+
+    /** 点击输入框/输入法以外区域：收起输入框并清空未发送评论。 */
+    fun collapseComposerAndClear() {
+        input = ""
+        replyTo = null
+        replyTargetId = null
+        composerExpanded = false
+        focusManager.clearFocus()
+        keyboard?.hide()
     }
 
     LaunchedEffect(composerExpanded) {
@@ -987,7 +1050,6 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                             lineHeight = 18.sp
                         )
                     } else {
-                        var threadShowCount by remember(post.id) { mutableStateOf<Map<String, Int>>(emptyMap()) }
                         val allComments = post.comments
                         val topLevel = allComments.filter { it.parentId.isNullOrEmpty() }
                             .sortedByDescending { it.createdAt }
@@ -1004,7 +1066,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                 isPostAuthor = comment.authorId == post.authorId,
                                 disliked = dislikedComments.contains(comment.id),
                                 onDislike = { dislikedComments = dislikedComments + comment.id },
-                                onLongPress = { actionComment = comment }
+                                onLongPress = { actionComment = comment },
+                                modifier = if (comment.id == focusCommentId) {
+                                    Modifier.bringIntoViewRequester(targetCommentBringIntoView)
+                                } else Modifier
                             )
                             val replies = childrenOf(comment.id)
                             if (replies.isNotEmpty()) {
@@ -1029,7 +1094,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                             isPostAuthor = reply.authorId == post.authorId,
                                             disliked = dislikedComments.contains(reply.id),
                                             onDislike = { dislikedComments = dislikedComments + reply.id },
-                                            onLongPress = { actionComment = reply }
+                                            onLongPress = { actionComment = reply },
+                                            modifier = if (reply.id == focusCommentId) {
+                                                Modifier.bringIntoViewRequester(targetCommentBringIntoView)
+                                            } else Modifier
                                         )
                                         val nested = childrenOf(reply.id)
                                         if (nested.isNotEmpty()) {
@@ -1045,7 +1113,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                                                     isPostAuthor = child.authorId == post.authorId,
                                                     disliked = dislikedComments.contains(child.id),
                                                     onDislike = { dislikedComments = dislikedComments + child.id },
-                                                    onLongPress = { actionComment = child }
+                                                    onLongPress = { actionComment = child },
+                                                    modifier = if (child.id == focusCommentId) {
+                                                        Modifier.bringIntoViewRequester(targetCommentBringIntoView)
+                                                    } else Modifier
                                                 )
                                             }
                                         }
@@ -1081,6 +1152,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { composerBounds = it.boundsInRoot() }
                             .background(CardWhite)
                             .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
                     ) {
@@ -1254,7 +1326,25 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
             }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (composerExpanded) Modifier.pointerInput(post.id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
+                        )
+                        val insideComposer = composerBounds?.contains(down.position) == true
+                        if (!insideComposer) {
+                            down.consume()
+                            collapseComposerAndClear()
+                        }
+                    }
+                } else Modifier
+            )
+    ) {
         if (portrait) {
             contentPane(Modifier.fillMaxSize().background(CardWhite))
         } else {
@@ -1300,6 +1390,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
             CommentActionSheet(
                 favorited = favoritedComments.contains(c.id),
                 disliked = dislikedComments.contains(c.id),
+                isOwn = c.authorId == ME_ID,
                 onDismiss = { actionComment = null },
                 onReply = {
                     actionComment = null
@@ -1331,6 +1422,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String) {
                 onReport = {
                     actionComment = null
                     vm.openCommentReport(post.id, c.id)
+                },
+                onDelete = {
+                    actionComment = null
+                    vm.deleteComment(post.id, c.id)
                 }
             )
         }
@@ -1577,10 +1672,11 @@ fun CommentRow(
     isPostAuthor: Boolean = false,
     disliked: Boolean = false,
     onDislike: () -> Unit = {},
-    onLongPress: () -> Unit = {}
+    onLongPress: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val author = comment.authorId
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1653,45 +1749,13 @@ fun CommentRow(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    if (canLike) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onLike)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (comment.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
-                                tint = if (comment.likedByMe) Orange else XhsGray,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            if (comment.likes > 0) {
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = comment.likes.toString(),
-                                    color = if (comment.likedByMe) Orange else XhsGray,
-                                    fontSize = 13.5.sp
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDislike)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SentimentDissatisfied,
-                            contentDescription = "不喜欢",
-                            tint = if (disliked) Orange else XhsGray,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                    CommentReactionGroup(
+                        comment = comment,
+                        canLike = canLike,
+                        disliked = disliked,
+                        onLike = onLike,
+                        onDislike = onDislike
+                    )
                 }
             }
         }
@@ -1727,11 +1791,12 @@ private fun ReplyRow(
     isPostAuthor: Boolean = false,
     disliked: Boolean = false,
     onDislike: () -> Unit = {},
-    onLongPress: () -> Unit = {}
+    onLongPress: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val author = comment.authorId
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 2.dp, bottom = 14.dp)
     ) {
@@ -1801,45 +1866,71 @@ private fun ReplyRow(
                             .padding(vertical = 2.dp)
                     )
                     Spacer(Modifier.weight(1f))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onLike)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (comment.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
-                            tint = if (comment.likedByMe) Orange else XhsGray,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        if (comment.likes > 0) {
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = comment.likes.toString(),
-                                color = if (comment.likedByMe) Orange else XhsGray,
-                                fontSize = 12.5.sp
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDislike)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SentimentDissatisfied,
-                            contentDescription = "不喜欢",
-                            tint = if (disliked) Orange else XhsGray,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    CommentReactionGroup(
+                        comment = comment,
+                        canLike = true,
+                        disliked = disliked,
+                        onLike = onLike,
+                        onDislike = onDislike
+                    )
                 }
             }
+        }
+    }
+}
+
+/** 评论/回复右侧点赞与不喜欢：固定槽位宽度，保证所有层级的图标位置完全对齐。 */
+@Composable
+private fun CommentReactionGroup(
+    comment: Comment,
+    canLike: Boolean,
+    disliked: Boolean,
+    onLike: () -> Unit,
+    onDislike: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (canLike) {
+            Row(
+                modifier = Modifier
+                    .width(52.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onLike)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (comment.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (comment.likedByMe) "取消评论点赞" else "评论点赞",
+                    tint = if (comment.likedByMe) Orange else XhsGray,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (comment.likes > 0) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = comment.likes.toString(),
+                        color = if (comment.likedByMe) Orange else XhsGray,
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else {
+            Spacer(Modifier.width(52.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .size(27.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onDislike),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SentimentDissatisfied,
+                contentDescription = "不喜欢",
+                tint = if (disliked) Orange else XhsGray,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -1873,12 +1964,14 @@ private fun XhsExpandReplies(text: String, onClick: () -> Unit) {
 private fun CommentActionSheet(
     favorited: Boolean,
     disliked: Boolean,
+    isOwn: Boolean,
     onDismiss: () -> Unit,
     onReply: () -> Unit,
     onFavorite: () -> Unit,
     onCopy: () -> Unit,
     onDislike: () -> Unit,
-    onReport: () -> Unit
+    onReport: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -1940,19 +2033,28 @@ private fun CommentActionSheet(
                     .clip(RoundedCornerShape(14.dp))
                     .background(CardWhite)
             ) {
-                CommentSheetRow(
-                    icon = Icons.Rounded.SentimentDissatisfied,
-                    label = "不喜欢",
-                    tint = if (disliked) Orange else Color(0xFF2B2A27),
-                    onClick = onDislike
-                )
-                CommentSheetDivider()
-                CommentSheetRow(
-                    icon = Icons.Rounded.ReportProblem,
-                    label = "举报",
-                    trailingChevron = true,
-                    onClick = onReport
-                )
+                if (isOwn) {
+                    CommentSheetRow(
+                        icon = Icons.Rounded.Delete,
+                        label = "删除",
+                        tint = Color(0xFFE23A2E),
+                        onClick = onDelete
+                    )
+                } else {
+                    CommentSheetRow(
+                        icon = Icons.Rounded.SentimentDissatisfied,
+                        label = "不喜欢",
+                        tint = if (disliked) Orange else Color(0xFF2B2A27),
+                        onClick = onDislike
+                    )
+                    CommentSheetDivider()
+                    CommentSheetRow(
+                        icon = Icons.Rounded.ReportProblem,
+                        label = "举报",
+                        trailingChevron = true,
+                        onClick = onReport
+                    )
+                }
             }
         }
     }

@@ -232,21 +232,12 @@ private fun homeFeedPosts(vm: CommunityViewModel): List<Post> {
                 val myIds = myFresh.mapTo(HashSet()) { it.id }
                 myFresh + recommended.filter { it.id !in myIds }
             }
-            DiscoverTab.HOT -> state.posts
-                .filter { it.kind != PostKind.BOUNTY }
-                .sortedWith(
-                    compareByDescending<Post> { it.hotScore }.thenByDescending { it.createdAt }
-                )
             // 吃瓜就是普通瀑布流：只取吃瓜社区的普通帖子，不包含悬赏
             DiscoverTab.GOSSIP -> state.posts
                 .filter { it.communityId == "c_gossip" && it.kind != PostKind.BOUNTY }
                 .sortedByDescending { it.createdAt }
             DiscoverTab.RESOURCE -> state.posts
                 .filter { it.kind == PostKind.RESOURCE }
-                .sortedByDescending { it.createdAt }
-            DiscoverTab.WOOL -> state.posts
-                .filter { it.kind != PostKind.BOUNTY }
-                .filter { it.communityId == "c_wool" || it.tags.any { tag -> tag.contains("羊毛") } }
                 .sortedByDescending { it.createdAt }
             // 知乎：社区里的提问帖，按热度排序
             DiscoverTab.ZHIHU -> state.posts
@@ -303,8 +294,15 @@ private fun CommunitySection(vm: CommunityViewModel) {
 @Composable
 private fun CommunityFollowPane(vm: CommunityViewModel, communities: List<Community>) {
     val state = vm.state
-    val joined = communities.filter { it.id in state.joinedCommunityIds }
-    val followed = joined.ifEmpty { communities }
+    // 社区频道固定展示：瓜条社区、吃瓜、资源、知乎（不展示羊毛）。
+    val followed = remember(communities) {
+        val visibleIds = listOf("c_all", "c_gossip", "c_resource", "c_zhihu")
+        communities.filter { it.id in visibleIds }.map {
+            if (it.id == "c_all") {
+                it.copy(description = "瓜条社区汇总全部帖子，吃瓜、资源、知乎的内容都会出现在这里。")
+            } else it
+        }
+    }
     // 社区热帖时间范围：0=24小时，1=本周，2=本月，3=年度
     var hotRange by remember { mutableStateOf(0) }
     val hotRangeNames = listOf("24小时", "每周", "每月", "年度")

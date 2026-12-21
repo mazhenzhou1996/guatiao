@@ -31,10 +31,8 @@ enum class HomeTab(val label: String) {
 
 enum class DiscoverTab(val label: String) {
     RECOMMEND("推荐"),
-    HOT("热点"),
     GOSSIP("吃瓜"),
     RESOURCE("资源"),
-    WOOL("羊毛"),
     ZHIHU("知乎")
 }
 
@@ -55,7 +53,9 @@ enum class TargetType {
 
 data class DetailTarget(
     val type: TargetType,
-    val id: String
+    val id: String,
+    /** 可选：打开帖子详情后自动定位到某条评论/回复。 */
+    val commentId: String? = null
 )
 
 enum class BountyStatus(val label: String) {
@@ -161,9 +161,9 @@ data class Post(
     val isSeed: Boolean = true,
     val isTestData: Boolean = true
 ) {
-    /** 种子帖沿用展示数据；用户新发布的帖子浏览量从 0 开始，不使用种子热度换算。 */
+    /** 种子帖沿用展示数据并叠加每次点击增加的浏览数；用户新发布的帖子浏览量从 0 开始。 */
     val viewTotal: Int
-        get() = if (isSeed) likes * 150 + 520 else views
+        get() = (if (isSeed) likes * 150 + 520 else 0) + views
 
     /** 热度仅用于本地排序，不涉及任何线上推荐服务。 */
     val hotScore: Int
@@ -304,7 +304,9 @@ data class AppState(
     val nextSeq: Long = 1000L,
     val isTestData: Boolean = true,
     /** 已删除帖子的墓碑 id，用于同步时通知服务端永久删除并防止旧缓存回传复活。 */
-    val deletedPostIds: List<String> = emptyList()
+    val deletedPostIds: List<String> = emptyList(),
+    /** 已删除评论（含被连带删除的子回复）的墓碑 id，用于同步与本地过滤旧快照。 */
+    val deletedCommentIds: List<String> = emptyList()
 ) {
     fun user(id: String): UserProfile? = users.firstOrNull { it.id == id }
     fun community(id: String): Community? = communities.firstOrNull { it.id == id }

@@ -620,7 +620,20 @@ private fun ProfileCommentList(vm: CommunityViewModel, comments: List<Pair<Post,
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFFFAFAFA))
-                    .clickable { vm.openDetail(state.targetOf(post)) }
+                    .clickable {
+                        val postTarget = state.targetOf(post)
+                        vm.openDetail(
+                            if (postTarget.type == com.tablet.community.core.TargetType.POST) {
+                                postTarget.copy(commentId = comment.id)
+                            } else {
+                                com.tablet.community.core.DetailTarget(
+                                    com.tablet.community.core.TargetType.POST,
+                                    post.id,
+                                    comment.id
+                                )
+                            }
+                        )
+                    }
                     .padding(12.dp)
             ) {
                 Text(comment.content, color = Ink, fontSize = 13.sp, lineHeight = 19.sp)

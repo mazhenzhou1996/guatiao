@@ -27,6 +27,7 @@ sealed interface CommunityAction {
     data class ToggleCommunityJoin(val communityId: String) : CommunityAction
     data class ToggleFollow(val userId: String) : CommunityAction
     data class ToggleLike(val postId: String) : CommunityAction
+    data class IncreaseView(val postId: String) : CommunityAction
     data class ToggleFavorite(val postId: String) : CommunityAction
     data class AddComment(
         val postId: String,
@@ -38,6 +39,7 @@ sealed interface CommunityAction {
     data class ToggleCommentLike(val postId: String, val commentId: String) : CommunityAction
     data class Publish(val draft: PublishDraft) : CommunityAction
     data class DeletePost(val postId: String) : CommunityAction
+    data class DeleteComment(val postId: String, val commentId: String) : CommunityAction
 
     data class SubmitBounty(
         val bountyId: String,
