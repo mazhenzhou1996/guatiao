@@ -1013,6 +1013,10 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
     fun deleteComment(postId: String, commentId: String): Boolean =
         execute(CommunityAction.DeleteComment(postId, commentId)).ok
 
+    /** 帖子作者置顶 / 取消置顶评论。 */
+    fun togglePinComment(postId: String, commentId: String): Boolean =
+        execute(CommunityAction.PinComment(postId, commentId)).ok
+
     // ------------------------------------------------------------------
     // 悬赏 / 资源 / 瓜子 / 消息 / 重置
     // ------------------------------------------------------------------

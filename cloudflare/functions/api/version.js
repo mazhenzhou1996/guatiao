@@ -7,11 +7,11 @@ const CORS = {
 export async function onRequestGet() {
   return Response.json(
     {
-      versionName: "2.2.1",
-      versionCode: 32,
-      apkUrl: "https://guatiao.pages.dev/guatiao-v2.2.1.apk",
+      versionName: "2.2.2",
+      versionCode: 33,
+      apkUrl: "https://guatiao.pages.dev/guatiao-v2.2.2.apk",
       notes:
-        "清理全部测试帖子；知乎单列展示并只保留一条；社区标签精简为帖子/商店；优化界面交互与细节。",
+        "新增展开说说图文混排、评论置顶；正文图片仅在展开说说中显示；清理知乎假回答、假点赞与测试帖；支持账号 1-10 使用 123456 登录。",
     },
     { headers: { ...CORS, "cache-control": "no-store" } }
   );

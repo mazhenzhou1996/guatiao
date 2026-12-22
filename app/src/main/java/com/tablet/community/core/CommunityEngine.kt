@@ -35,6 +35,7 @@ class CommunityEngine {
         is CommunityAction.PushToZhihu -> pushToZhihu(state, action, now)
         is CommunityAction.DeletePost -> deletePost(state, action)
         is CommunityAction.DeleteComment -> deleteComment(state, action)
+        is CommunityAction.PinComment -> pinComment(state, action)
         is CommunityAction.SubmitBounty -> submitBounty(state, action, now)
         is CommunityAction.AdoptSubmission -> adoptSubmission(state, action, now)
         is CommunityAction.ReturnSubmission -> returnSubmission(state, action, now)
@@ -233,12 +234,27 @@ class CommunityEngine {
                 }
             }
         }
-        val updatedPost = post.copy(comments = post.comments.filterNot { it.id in removed })
+        val updatedPost = post.copy(
+            comments = post.comments.filterNot { it.id in removed },
+            pinnedCommentId = post.pinnedCommentId?.takeUnless { it in removed }
+        )
         val newState = state.copy(
             posts = state.posts.map { if (it.id == post.id) updatedPost else it },
             deletedCommentIds = (state.deletedCommentIds + removed).distinct()
         )
         return success(newState, "评论已删除")
+    }
+
+    /** 帖子作者置顶 / 取消置顶一条评论（含回复）。 */
+    private fun pinComment(state: AppState, action: CommunityAction.PinComment): EngineResult {
+        val post = state.post(action.postId) ?: return fail(state, "帖子不存在")
+        if (post.authorId != ME_ID) return fail(state, "只有帖子作者可以置顶评论")
+        val target = post.comments.firstOrNull { it.id == action.commentId }
+            ?: return fail(state, "评论不存在")
+        val pinning = post.pinnedCommentId != target.id
+        val updatedPost = post.copy(pinnedCommentId = if (pinning) target.id else null)
+        val newState = state.copy(posts = state.posts.map { if (it.id == post.id) updatedPost else it })
+        return success(newState, if (pinning) "评论已置顶" else "已取消置顶")
     }
 
     // ---------------------------------------------------------------------
@@ -248,10 +264,8 @@ class CommunityEngine {
     private fun publish(state: AppState, rawDraft: PublishDraft, now: Long): EngineResult {
         val title = rawDraft.title.trim()
         val content = rawDraft.content.trim()
-        if (title.length < 4) return fail(state, "标题至少需要 4 个字")
-        if (title.length > 60) return fail(state, "标题不能超过 60 个字")
-        if (content.length < 10) return fail(state, "正文至少需要 10 个字")
-        if (content.length > 3000) return fail(state, "正文不能超过 3000 个字")
+        if (title.isEmpty()) return fail(state, "请输入标题")
+        if (content.isEmpty()) return fail(state, "请输入正文")
 
         // 先规范化（去空白、去 #、截取 12 字）再去重计数，避免重复标签占用 4 个名额。
         val tags = rawDraft.tags
@@ -339,7 +353,7 @@ class CommunityEngine {
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                     .take(MAX_COVER_PAGES)
-                if (pages.isEmpty()) {
+                val textMedias = if (pages.isEmpty()) {
                     listOf(
                         PostMedia(
                             palette = rawDraft.coverPalette.coerceIn(0, 7),
@@ -356,6 +370,8 @@ class CommunityEngine {
                         )
                     }
                 }
+                // 插入的图片只在展开说说正文区域展示，不放进封面图集。
+                textMedias
             }
             else -> emptyList()
         }
@@ -449,6 +465,7 @@ class CommunityEngine {
             authorName = me.name,
             title = title,
             content = content,
+            inlineBlocks = rawDraft.inlineBlocks,
             tags = tags,
             createdAt = now,
             media = media,

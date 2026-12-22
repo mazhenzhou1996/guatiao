@@ -238,25 +238,34 @@ fun NetworkImage(
     cornerRadius: Dp = 16.dp,
     contentScale: ContentScale = ContentScale.Crop
 ) {
+    val isLocalFile = url.startsWith("/") || url.startsWith("file://")
+    val localPath = if (url.startsWith("file://")) url.removePrefix("file://") else url
     val fullUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else BuildConfig.API_BASE + url
-    var bitmap by remember(fullUrl) { mutableStateOf(networkImageCache[fullUrl]) }
-    LaunchedEffect(fullUrl) {
+    val cacheKey = if (isLocalFile) "local:$localPath" else fullUrl
+    var bitmap by remember(cacheKey) { mutableStateOf(networkImageCache[cacheKey]) }
+    LaunchedEffect(cacheKey) {
         if (bitmap == null) {
             val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 8000
-                        readTimeout = 12000
-                        instanceFollowRedirects = true
-                    }
-                    conn.inputStream.use { stream ->
-                        android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                }.getOrNull()
+                if (isLocalFile) {
+                    runCatching {
+                        android.graphics.BitmapFactory.decodeFile(localPath)?.asImageBitmap()
+                    }.getOrNull()
+                } else {
+                    runCatching {
+                        val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 12000
+                            instanceFollowRedirects = true
+                        }
+                        conn.inputStream.use { stream ->
+                            android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    }.getOrNull()
+                }
             }
             if (loaded != null) {
                 if (networkImageCache.size > 40) networkImageCache.clear()
-                networkImageCache[fullUrl] = loaded
+                networkImageCache[cacheKey] = loaded
                 bitmap = loaded
             }
         }

@@ -1172,12 +1172,15 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post, answer: Comment? =
     val state = vm.state
     val isQuestion = post.kind == PostKind.QUESTION
     val plainZhihu = isQuestion
-    val answerAuthorId = if (isQuestion) (answer?.authorId ?: post.authorId) else post.authorId
-    val author = state.user(answerAuthorId) ?: state.user(post.authorId)
-    val authorName = if (isQuestion) (answer?.authorName?.takeIf { it.isNotBlank() } ?: post.authorName) else post.authorName
+    val hasRealAnswer = !answer?.content.isNullOrBlank()
+    val answerAuthorId = if (isQuestion) (if (hasRealAnswer) answer?.authorId.orEmpty() else "") else post.authorId
+    val author = state.user(answerAuthorId) ?: if (isQuestion && !hasRealAnswer) null else state.user(post.authorId)
+    val authorName = if (isQuestion) {
+        if (hasRealAnswer) answer?.authorName?.takeIf { it.isNotBlank() } ?: "等待回答" else "等待回答"
+    } else post.authorName
     val liked = post.likedByMe
     val answerExcerpt = if (isQuestion) {
-        (answer?.content?.takeIf { it.isNotBlank() } ?: post.content).trim()
+        if (hasRealAnswer) answer?.content?.trim().orEmpty() else "还没有回答"
     } else ""
 
     // 无外框：照片铺满卡片宽度并直接作为圆角封面，文字紧随其下。
@@ -1189,12 +1192,15 @@ internal fun HomePostCard(vm: CommunityViewModel, post: Post, answer: Comment? =
             }
     ) {
         val firstMedia = post.media.firstOrNull()
-        // 用户发布的「文字图片」帖：首页直接展示带文字的封面卡片（一行 6 字、一页 5 行、最大 66% 卡片宽度）
-        val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT && firstMedia != null
+        // 用户发布的「文字图片」帖：没有真实图片时展示文字封面；有插入图片时优先展示真实图片。
+        val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT &&
+            firstMedia != null && firstMedia.imageUrl.isNullOrBlank()
         if (isQuestion) {
             // 提问帖：标题（提问）→ 答主 → 回答内容 → 提问封面 → 数据
         } else if (isTextCover) {
-            val pages = coverRepaginate(post.media.map { it.label })
+            val pages = coverRepaginate(
+                post.media.filter { it.imageUrl.isNullOrBlank() }.map { it.label }
+            )
             CoverCard(
                 text = pages.firstOrNull() ?: firstMedia!!.label,
                 style = firstMedia.palette,

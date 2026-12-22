@@ -127,6 +127,12 @@ data class PostMedia(
     val imageUrl: String? = null
 )
 
+/** 展开说说正文里的图文块：文字与插入的图片按输入顺序保存在帖子正文中，不属于封面图集。 */
+data class PostInlineBlock(
+    val text: String = "",
+    val imageUrl: String? = null
+)
+
 data class Comment(
     val id: String = "",
     val authorId: String = "",
@@ -148,6 +154,8 @@ data class Post(
     val authorName: String = "",
     val title: String = "",
     val content: String = "",
+    /** 展开说说正文内的图文顺序（仅正文区域展示，不进入封面轮播）。 */
+    val inlineBlocks: List<PostInlineBlock> = emptyList(),
     val tags: List<String> = emptyList(),
     val createdAt: Long = 0L,
     val media: List<PostMedia> = emptyList(),
@@ -158,6 +166,8 @@ data class Post(
     val favorites: Int = 0,
     val favoritedByMe: Boolean = false,
     val comments: List<Comment> = emptyList(),
+    /** 帖子作者置顶的评论 id；为空表示没有置顶评论。 */
+    val pinnedCommentId: String? = null,
     /** 知乎问题下的回答列表（与评论区分开存储，可为空时走默认回答）。 */
     val answers: List<Comment>? = null,
     /** 知乎每条回答各自的评论：key 为回答 id，value 为该回答下的评论列表。 */

@@ -125,90 +125,32 @@ internal fun zhihuAnswerParagraphs(post: Post): List<String> {
     return paragraphs.ifEmpty { listOf(post.content.trim()) }
 }
 
-/** 为内测种子提问配的示范长回答，让知乎信息流和详情页有完整、可读的问答内容。 */
-private val zhihuDemoAnswers: Map<String, Pair<String, List<String>>> = mapOf(
-    "p_extra_c_code_7" to ("阿照不加糖" to listOf(
-        "先说结论：每天写两小时、两三天充一次电，属于正常范围，不用太担心。",
-        "主动式手写笔的耗电大头不是写字本身，而是笔尖压感采样和与屏幕的持续握手。只要笔处于配对状态，即使没有落笔，它也会以很低的频率发送心跳包；落笔之后采样率拉高，电量自然掉得更快。",
-        "可以按三步排查：第一，看笔记应用是否开了低延迟或笔迹预测模式，这类模式会提高采样频率；第二，用完把笔吸附回平板或放进笔槽，避免长时间悬空待机；第三，检查是否开启了按压调出菜单、悬停预览等常驻功能。",
-        "如果某天突然从两三天变成半天就没电，更可能是固件或电池老化，可以先更新固件、重置配对，再观察一两个充电周期。"
-    )),
-    "p_extra_c_gossip_7" to ("林檎同学" to listOf(
-        "看文档累不累，主要取决于三件事：字号、行距和每行字数。字号太小会逼着眼睛凑近，行距太密会让视线换行时找不到下一行。",
-        "我自己的设置是：正文 16–18pt，行距 1.5 倍左右，页边距留到屏幕宽度的 8%–10%。这样一屏大概 35–45 个汉字一行，换行时眼睛不需要大幅度回扫。",
-        "另外两个容易被忽略的点：一是亮度不要比环境光高太多，夜间开暖色模式；二是每 20 分钟把视线移到远处 20 秒，比单纯调字号更管用。",
-        "如果用的是平板，建议开启护眼或纸质模式后再微调字号，因为底色变暖以后，同样的字重看起来会略小半号。"
-    )),
-    "p_extra_c_efficiency_7" to ("可可写代码" to listOf(
-        "预算三百以内，我的建议是先明确你是不是长时间打字。如果每天要写两三千字，优先考虑手感；如果只是偶尔回消息、记提纲，第三方便携键盘更划算。",
-        "原装键盘的优势是磁吸即连、触控板完整、系统级快捷键适配好，缺点是贵、重，坏了只能整体更换。第三方蓝牙键盘选择多，但要注意三件事：键程最好在 1 毫米以上、连接方式支持蓝牙 5.0 以上、能同时记忆两台设备。",
-        "三百这个价位，可以看看口碑较好的第三方矮轴键盘，再单独配一个折叠支架；如果遇到原装键盘打折到接近预算，直接上原装，长期使用的完成度更高。"
-    )),
-    "p_extra_c_photo_7" to ("林檎同学" to listOf(
-        "如果你写字多，选可调节角度的；如果主要看视频，固定角度就够。",
-        "写字时手腕需要一个稳定、略倾斜的支撑面，理想角度在 30°–45° 之间；看视频则更接近 60°–75°。固定支架只能覆盖其中一种场景，可调节支架能兼顾，但要重点看阻尼。",
-        "挑可调节支架时，优先选铝合金双轴、阻尼偏紧的款式，用久了不容易点头；底座要有防滑垫，平板横放时不晃。廉价塑料齿槽结构刚开始很稳，用一两个月就容易松动。"
-    )),
-    "p_extra_c_pad_7" to ("阿照不加糖" to listOf(
-        "多设备同步最怕的不是慢，而是冲突覆盖。所以选方案时先看它有没有版本历史，再看它是否支持离线修改。",
-        "如果三台设备都在同一生态里，优先用系统自带云同步，延迟最低、冲突处理也最省心；如果跨品牌，建议选支持标准协议或导出为通用格式的笔记应用，并开启自动备份。",
-        "我的做法是双层保险：主力笔记应用负责实时同步，每周再导出一份 PDF 或 Markdown 到网盘归档。这样即使某次同步出错，也能从归档里找回内容。"
-    )),
-    "p_1006" to ("林檎同学" to listOf(
-        "三百以内基本买不到全新原装，除非遇到清仓或二手。这个预算我更推荐第三方键盘，但要把钱花在键程和连接稳定性上。",
-        "长时间写论文，最影响体验的是键程和配列。键程太短会像敲桌面，时间一长手指累；配列太挤则容易误触。建议去店里实际打一段两百字，重点感受退格、回车和空格的位置。",
-        "另外注意重量和供电方式：磁吸一体款更稳但偏重，蓝牙分体款更轻便，记得选支持 Type-C 充电、单次续航 20 小时以上的型号。"
-    )),
-    "p_1003" to ("可可写代码" to listOf(
-        "先按顺序排查软件，再看硬件。第一步确认笔记应用确实开启了低延迟手写模式，有些应用升级后会把开关重置；第二步关掉后台省电限制，并把笔记应用加入电池优化白名单。",
-        "第三步检查分屏方式。分屏后 GPU 要同时渲染两个应用，如果另一边是视频或高刷动画，手写采样就会被挤占。可以试试把视频端切到小窗或降低清晰度，延迟通常会明显下降。",
-        "硬件方面，类纸膜主要提升阻尼感，对降低延迟帮助不大，甚至会因为增加视差让人觉得更慢。刷新率设置保持系统默认的高刷即可，不必强行锁帧。",
-        "如果以上都试过还是慢半拍，可以记录延迟出现的具体场景，带上笔记应用版本号反馈给开发者，问题往往出在分屏下的触控事件分发。"
-    ))
-)
-
-/** 知乎问题下的回答列表：优先取帖子自带的 answers，没有时回退到示范回答/评论/默认回答。 */
+/** 知乎问题下的回答列表：只使用真实保存的回答或真实评论，没有内容时返回空列表。 */
 internal fun zhihuAnswersOf(post: Post): List<com.tablet.community.core.Comment> {
     val saved = post.answers.orEmpty().filter { it.content.isNotBlank() }
     if (saved.isNotEmpty()) return saved
-    zhihuDemoAnswers[post.id]?.let { (author, paragraphs) ->
-        return listOf(
-            com.tablet.community.core.Comment(
-                id = "demo_${post.id}",
-                authorName = author,
-                content = paragraphs.joinToString("\n"),
-                createdAt = post.createdAt,
-                likes = post.likes * 2 + 15
-            )
-        )
-    }
     if (post.comments.isNotEmpty()) {
-        val (author, _) = zhihuBestAnswer(post)
-        val paragraphs = zhihuAnswerParagraphs(post)
+        val best = post.comments.maxWithOrNull(
+            compareBy<Comment> { it.content.length.coerceAtMost(80) }
+                .thenBy { it.likes }
+        ) ?: return emptyList()
         return listOf(
-            com.tablet.community.core.Comment(
+            Comment(
                 id = "best_${post.id}",
-                authorName = author,
-                content = paragraphs.joinToString("\n"),
+                authorId = best.authorId,
+                authorName = best.authorName,
+                content = zhihuAnswerParagraphs(post).joinToString("\n"),
                 createdAt = post.createdAt,
-                likes = post.likes * 2 + 15
+                likes = best.likes
             )
         )
     }
-    return listOf(
-        com.tablet.community.core.Comment(
-            id = "default_${post.id}",
-            authorName = "路过的答主",
-            content = "补充一个不同角度：这个问题没有唯一标准答案，关键还是看自己的使用场景和预算。先想清楚最在意的一点，再对照上面的建议做取舍，基本就不会选错。",
-            createdAt = post.createdAt,
-            likes = 15
-        )
-    )
+    return emptyList()
 }
 
-/** 返回：答主昵称 + 回答段落列表。 */
-internal fun zhihuAnswerOf(post: Post): Pair<String, List<String>> {
-    val first = zhihuAnswersOf(post).first()
+/** 返回：答主昵称 + 回答段落列表；没有真实回答时返回 null。 */
+internal fun zhihuAnswerOf(post: Post): Pair<String, List<String>>? {
+    val first = zhihuAnswersOf(post).firstOrNull() ?: return null
     return first.authorName to first.content.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
 }
 
@@ -339,12 +281,12 @@ fun ZhihuFeedList(
 @Composable
 internal fun ZhihuFeedCard(post: Post, answer: Comment? = null, onClick: () -> Unit) {
     val title = zhihuQuestionTitle(post.title)
-    val (fallbackAuthor, fallbackParagraphs) = zhihuAnswerOf(post)
-    val answerAuthor = answer?.authorName?.takeIf { it.isNotBlank() } ?: fallbackAuthor
-    val answerText = answer?.content?.takeIf { it.isNotBlank() } ?: fallbackParagraphs.first()
+    val displayAnswer = answer ?: zhihuAnswersOf(post).firstOrNull()
+    val answerAuthor = displayAnswer?.authorName?.takeIf { it.isNotBlank() }.orEmpty()
+    val excerpt = displayAnswer?.content?.trim().orEmpty()
+    val hasAnswer = displayAnswer != null && excerpt.isNotBlank()
     val authorPalette = ((answerAuthor.hashCode() and 0x7FFFFFFF) % 8)
-    val excerpt = answerText.trim()
-    val commentCount = if (answer != null) zhihuAnswerCommentsFor(post, answer.id).size else post.comments.size
+    val commentCount = if (displayAnswer != null) zhihuAnswerCommentsFor(post, displayAnswer.id).size else post.comments.size
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -363,26 +305,35 @@ internal fun ZhihuFeedCard(post: Post, answer: Comment? = null, onClick: () -> U
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialAvatar(name = answerAuthor, palette = authorPalette, size = 20.dp)
-            Spacer(Modifier.width(6.dp))
+        if (hasAnswer) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InitialAvatar(name = answerAuthor, palette = authorPalette, size = 20.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = answerAuthor,
+                    color = ZhihuGray,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = answerAuthor,
-                color = ZhihuGray,
-                fontSize = 12.5.sp,
-                maxLines = 1,
+                text = excerpt,
+                color = ZhihuBody,
+                fontSize = 15.sp,
+                lineHeight = 23.sp,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
+        } else {
+            Text(
+                text = "还没有回答",
+                color = ZhihuMuted,
+                fontSize = 14.5.sp,
+                lineHeight = 22.sp
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = excerpt,
-            color = ZhihuBody,
-            fontSize = 15.sp,
-            lineHeight = 23.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -408,7 +359,7 @@ internal fun ZhihuFeedCard(post: Post, answer: Comment? = null, onClick: () -> U
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                text = formatCount(post.favorites.coerceAtLeast(post.likes)),
+                text = formatCount(post.favorites),
                 color = ZhihuGray,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -469,12 +420,11 @@ fun ZhihuDetailPage(
     }
     val title = zhihuQuestionTitle(post.title)
     val answers = zhihuAnswersOf(post)
-    val answerAuthor = answers.first().authorName
+    val answerAuthor = answers.firstOrNull()?.authorName.orEmpty()
     val authorPalette = ((answerAuthor.hashCode() and 0x7FFFFFFF) % 8)
     val answerCount = answers.size
-    val hasAnswer = true
-    val followCount = post.likes * 3 + 12
-    val readRaw = post.viewTotal
+    val hasAnswer = answers.isNotEmpty()
+    val readRaw = post.views
     val readText = if (readRaw >= 10000) {
         String.format(java.util.Locale.CHINA, "%.1f万人", readRaw / 10000f)
     } else {
@@ -602,7 +552,7 @@ fun ZhihuDetailPage(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$answerCount 个回答 · $followCount 个关注 · ${readText}阅读  ›",
+                    text = "$answerCount 个回答 · ${formatCount(post.likes)} 个赞同 · ${readText}阅读  ›",
                     color = ZhihuGray,
                     fontSize = 12.5.sp
                 )
@@ -685,7 +635,7 @@ fun ZhihuDetailPage(
                     Spacer(Modifier.height(14.dp))
                 }
 
-                if (hasAnswer && answerEditorOpen) {
+                if (answerEditorOpen) {
                     ZhihuAnswerEditor(
                         value = answerInput,
                         onValueChange = {
@@ -709,15 +659,10 @@ fun ZhihuDetailPage(
                 answers.forEachIndexed { index, answer ->
                     val aAuthor = answer.authorName.ifBlank { "知乎用户" }
                     val aPalette = ((aAuthor.hashCode() and 0x7FFFFFFF) % 8)
-                    val aBio = when (aAuthor) {
-                        "林檎同学" -> "数码配件长期使用者，专注平板与手写场景"
-                        "可可写代码" -> "效率工具控，喜欢把复杂问题拆成步骤"
-                        "阿照不加糖" -> "手写笔记五年，踩过的坑都写在这里"
-                        "路过的答主" -> "也来分享一点自己的经验"
-                        else -> "认真回答每一个问题，分享真实使用体验"
-                    }
-                    val aAgree = if (answer.likes > 0) answer.likes else 15
-                    val aListened = maxOf(1, aAgree / 5)
+                    val authorUser = vm.state.users.firstOrNull { it.id == answer.authorId && answer.authorId.isNotBlank() }
+                        ?: vm.state.users.firstOrNull { it.name == aAuthor }
+                    val aBio = authorUser?.bio?.trim().orEmpty()
+                    val aAgree = answer.likes.coerceAtLeast(0)
                     val aParagraphs = answer.content.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
                     val aDate = if (answer.createdAt > 0L) answer.createdAt else post.createdAt
                     if (index > 0) {
@@ -743,14 +688,16 @@ fun ZhihuDetailPage(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = aBio,
-                                color = ZhihuGray,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (aBio.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = aBio,
+                                    color = ZhihuGray,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
@@ -777,23 +724,11 @@ fun ZhihuDetailPage(
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "$aAgree 人赞同了该回答  ›",
-                            color = ZhihuGray,
-                            fontSize = 12.5.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        androidx.compose.material3.Icon(
-                            imageVector = Icons.Rounded.Headset,
-                            contentDescription = null,
-                            tint = ZhihuBlue,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "$aListened 人看过",
-                            color = ZhihuBlue,
-                            fontSize = 12.5.sp
-                        )
+                        text = "$aAgree 人赞同了该回答  ›",
+                        color = ZhihuGray,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(1f)
+                    )
                     }
                     Spacer(Modifier.height(14.dp))
 
@@ -809,7 +744,7 @@ fun ZhihuDetailPage(
                     }
                     // 发布时间/属地
                     Text(
-                        text = "${zhihuShortDate(aDate)} 15:32 · 浙江",
+                        text = zhihuShortDate(aDate),
                         color = ZhihuMuted,
                         fontSize = 12.5.sp
                     )
@@ -911,7 +846,7 @@ fun ZhihuDetailPage(
                         ZhihuTriangleAction(up = false, count = null)
                         ZhihuInlineIconAction(
                             icon = Icons.Rounded.StarBorder,
-                            count = formatCount(aAgree * 2 + 18),
+                            count = null,
                             contentDescription = "收藏"
                         )
                         ZhihuInlineIconAction(
@@ -927,6 +862,46 @@ fun ZhihuDetailPage(
                         )
                     }
                     Spacer(Modifier.height(18.dp))
+                }
+                if (!hasAnswer) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "还没有回答",
+                            color = ZhihuText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "写下第一个回答，分享你的真实经验。",
+                            color = ZhihuGray,
+                            fontSize = 13.5.sp
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(ZhihuBlue)
+                                .clickable {
+                                    answerError = null
+                                    onOpenWriteAnswer()
+                                }
+                                .padding(horizontal = 28.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "写回答",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(2.dp))
                 Spacer(Modifier.height(6.dp))
@@ -1006,7 +981,7 @@ fun ZhihuDetailPage(
                 rawSheetComments.sortedByDescending { it.likes }
             }
             val sheetAuthor = answers.firstOrNull { it.id == sheetId }?.authorName
-                ?.ifBlank { "知乎用户" } ?: post.authorName.ifBlank { "路过的答主" }
+                ?.ifBlank { "知乎用户" } ?: post.authorName.ifBlank { "知乎用户" }
             val sheetAuthorPalette = ((sheetAuthor.hashCode() and 0x7FFFFFFF) % 8)
             Dialog(
                 onDismissRequest = { closeCommentSheet() },

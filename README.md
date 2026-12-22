@@ -4,7 +4,8 @@
 
 ## 下载安装包
 
-- **最新版本 v2.2.1（联网版，约 17MB）**：[guatiao-v2.2.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.2.1/guatiao-v2.2.1.apk) ｜ [Cloudflare 公共下载链接](https://guatiao.pages.dev/guatiao-v2.2.1.apk)
+- **最新版本 v2.2.2（联网版，约 19MB）**：[guatiao-v2.2.2.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.2.2/guatiao-v2.2.2.apk) ｜ [Cloudflare 公共下载链接](https://guatiao.pages.dev/guatiao-v2.2.2.apk)
+- 历史版本 v2.2.1：[guatiao-v2.2.1.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.2.1/guatiao-v2.2.1.apk) ｜ [Cloudflare 公共下载链接](https://guatiao.pages.dev/guatiao-v2.2.1.apk)
 - 历史版本 v2.2.0：[guatiao-v2.2.0.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.2.0/guatiao-v2.2.0.apk) ｜ [Cloudflare 公共下载链接](https://guatiao.pages.dev/guatiao-v2.2.0.apk)
 - 历史版本 v2.1.9：[guatiao-v2.1.9.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.9/guatiao-v2.1.9.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.9.apk)
 - 历史版本 v2.1.8：[guatiao-v2.1.8.apk](https://github.com/mazhenzhou1996/guatiao/releases/download/v2.1.8/guatiao-v2.1.8.apk) ｜ [Netlify 公共下载链接](https://guatiao-api.netlify.app/guatiao-v2.1.8.apk)
@@ -23,6 +24,16 @@
 - 在线网页版（竖屏优先，静态演示数据，不与 App 联网后端同步）：[https://mazhenzhou1996.github.io/guatiao/](https://mazhenzhou1996.github.io/guatiao/)
 
 ## 更新历史
+
+### v2.2.2（2026-12-22）
+
+- 「展开说说」支持图文混排：按输入顺序插入图片，文字与图片在正文中交替显示
+- 正文插入的图片只在帖子的展开说说区域展示，不再进入封面图集
+- 发布页「图片 / 网盘」工具栏固定在底部，输入时光标和最后一行文字保持可见
+- 帖子作者长按评论可置顶或取消置顶，置顶评论优先展示；去掉发布最少字数限制
+- 清理知乎自动生成的假回答、假点赞和默认 15 个赞，没有真实回答时显示「还没有回答」
+- 清空帖子中的假回复、回答和点赞数据，并清理历史测试帖
+- 支持账号 1-10 使用密码 123456 登录
 
 ### v2.2.0（2026-12-21）
 

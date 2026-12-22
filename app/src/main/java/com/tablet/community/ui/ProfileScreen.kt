@@ -457,7 +457,8 @@ private fun ProfilePostGrid(vm: CommunityViewModel, posts: List<Post>, showDelet
 private fun ProfilePostRow(vm: CommunityViewModel, post: Post, showDelete: Boolean = false) {
     val state = vm.state
     val firstMedia = post.media.firstOrNull()
-    val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT && firstMedia != null
+    val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT &&
+        firstMedia != null && firstMedia.imageUrl.isNullOrBlank()
     var showDeleteConfirm by remember(post.id) { mutableStateOf(false) }
     val coverModifier = Modifier
         .width(96.dp)
@@ -478,7 +479,9 @@ private fun ProfilePostRow(vm: CommunityViewModel, post: Post, showDelete: Boole
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isTextCover) {
-                val pages = coverRepaginate(post.media.map { it.label })
+                val pages = coverRepaginate(
+                    post.media.filter { it.imageUrl.isNullOrBlank() }.map { it.label }
+                )
                 CoverCard(
                     text = pages.firstOrNull() ?: firstMedia!!.label,
                     style = firstMedia!!.palette,
@@ -487,6 +490,12 @@ private fun ProfilePostRow(vm: CommunityViewModel, post: Post, showDelete: Boole
                     pageCount = pages.size,
                     modifier = coverModifier,
                     maxFontRatio = 0.66f
+                )
+            } else if (!firstMedia?.imageUrl.isNullOrBlank()) {
+                NetworkImage(
+                    url = firstMedia!!.imageUrl!!,
+                    modifier = coverModifier,
+                    cornerRadius = 10.dp
                 )
             } else {
                 HomeCover(

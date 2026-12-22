@@ -47,21 +47,21 @@
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
   };
 
-  /* 与 APK v2.2.0 对齐的版本信息 */
-  var APP_VERSION = '2.2.0';
-  var APP_VERSION_CODE = 31;
+  /* 与 APK v2.2.2 对齐的版本信息 */
+  var APP_VERSION = '2.2.2';
+  var APP_VERSION_CODE = 33;
   var LATEST_VERSION = {
-    versionName: '2.2.1',
-    versionCode: 32,
-    apkUrl: 'https://guatiao.pages.dev/guatiao-v2.2.1.apk',
-    notes: '清理全部测试帖子；知乎单列展示并只保留一条；社区标签精简为帖子/商店；优化界面交互与细节。'
+    versionName: '2.2.2',
+    versionCode: 33,
+    apkUrl: 'https://guatiao.pages.dev/guatiao-v2.2.2.apk',
+    notes: '新增展开说说图文混排、评论置顶；正文图片仅在展开说说中显示；清理知乎假回答、假点赞与测试帖；支持账号 1-10 使用 123456 登录。'
   };
   // 仅用于原型预览红点：在地址后加 ?previewUpdate=1 可模拟发现新版本
   try {
     if (new URLSearchParams(window.location.search).get('previewUpdate') === '1') {
       LATEST_VERSION = {
-        versionName: '2.2.1',
-        versionCode: 32,
+        versionName: '2.2.2',
+        versionCode: 33,
         apkUrl: LATEST_VERSION.apkUrl,
         notes: '模拟发现新版本：设置入口与更新版本后显示红点。'
       };

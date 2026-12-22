@@ -1,17 +1,21 @@
 package com.tablet.community.ui
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,9 +49,12 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +63,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +73,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,17 +86,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tablet.community.CommunityViewModel
+import com.tablet.community.core.PostInlineBlock
 import com.tablet.community.core.PostKind
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -100,6 +114,8 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun PublishScreen(vm: CommunityViewModel) {
+    val context = LocalContext.current
+    val publishScope = rememberCoroutineScope()
     var step by remember { mutableIntStateOf(0) }
     var draftText by remember { mutableStateOf(vm.savedDraftBody) }
     var title by remember { mutableStateOf(vm.savedDraftTitle) }
@@ -142,39 +158,74 @@ fun PublishScreen(vm: CommunityViewModel) {
         if (coverPage > coverPageList.lastIndex) coverPage = 0
     }
 
-    fun submit() {
+    fun submit(blocks: List<EditorBlock>) {
         // 标题只认用户自己填的内容，不拿正文顶替。
+        val inlineUris = blocks.filterIsInstance<EditorBlock.Image>().map { it.uri }
         val finalTitle = title.trim()
         val finalBody = summary.trim().ifBlank { draftText.trim() }
         val message = when {
             finalTitle.isBlank() -> "请输入标题"
-            finalTitle.length < 4 -> "标题至少 4 个字"
-            finalTitle.length > 60 -> "标题不能超过 60 个字"
-            finalBody.length < 10 -> "正文至少 10 个字，再多写一点"
-            finalBody.length > 3000 -> "正文不能超过 3000 个字"
+            finalBody.isBlank() -> "请输入正文"
             communityId.isBlank() -> "先选择一个社区"
             else -> null
         }
         error = message
         if (message != null) return
-        vm.updateDraft(
-            vm.publishDraft.copy(
-                kind = PostKind.IMAGE_TEXT,
-                communityId = communityId,
-                title = finalTitle,
-                content = buildString {
-                    append(finalBody)
-                    links.forEach { append("\n\n网盘链接：$it") }
-                },
-                tags = topics.toList(),
-                videoTitle = "",
-                coverPalette = style,
-                coverLabel = finalTitle.take(24),
-                coverPages = coverPagesOf(coverText)
+        publishScope.launch {
+            val savedByUri = if (inlineUris.isEmpty()) {
+                emptyMap()
+            } else {
+                withContext(Dispatchers.IO) { copyInlineImagesToFiles(context, inlineUris) }
+            }
+            if (inlineUris.isNotEmpty() && savedByUri.isEmpty()) {
+                error = "图片保存失败，请重试"
+                return@launch
+            }
+            val inlineBlocks = mutableListOf<PostInlineBlock>()
+            blocks.forEach { block ->
+                when (block) {
+                    is EditorBlock.Text -> {
+                        if (block.value.text.isNotEmpty()) {
+                            inlineBlocks.add(PostInlineBlock(text = block.value.text))
+                        }
+                    }
+                    is EditorBlock.Image -> {
+                        savedByUri[block.uri]?.let { path ->
+                            inlineBlocks.add(PostInlineBlock(imageUrl = path))
+                        }
+                    }
+                }
+            }
+            if (links.isNotEmpty()) {
+                val linkText = links.joinToString("\n\n") { "网盘链接：$it" }
+                val last = inlineBlocks.lastOrNull()
+                if (last != null && last.imageUrl.isNullOrBlank()) {
+                    inlineBlocks[inlineBlocks.lastIndex] = last.copy(text = last.text + "\n\n" + linkText)
+                } else {
+                    inlineBlocks.add(PostInlineBlock(text = linkText))
+                }
+            }
+            vm.updateDraft(
+                vm.publishDraft.copy(
+                    kind = PostKind.IMAGE_TEXT,
+                    communityId = communityId,
+                    title = finalTitle,
+                    content = buildString {
+                        append(finalBody)
+                        links.forEach { append("\n\n网盘链接：$it") }
+                    },
+                    tags = topics.toList(),
+                    videoTitle = "",
+                    coverPalette = style,
+                    coverLabel = finalTitle.take(24),
+                    coverPages = coverPagesOf(coverText),
+                    inlineImagePaths = savedByUri.values.toList(),
+                    inlineBlocks = inlineBlocks
+                )
             )
-        )
-        vm.clearLocalDraft()
-        vm.publish()
+            vm.clearLocalDraft()
+            vm.publish()
+        }
     }
 
     // 错误提示 2 秒后自动消失（整屏居中的大字提示）
@@ -189,7 +240,7 @@ fun PublishScreen(vm: CommunityViewModel) {
         when (step) {
             0 -> WriteThoughtStep(
                 text = draftText,
-                onTextChange = { if (it.length <= 3000) draftText = it },
+                onTextChange = { draftText = it },
                 onClose = { vm.closePublish() },
                 onNext = {
                     error = null
@@ -215,9 +266,9 @@ fun PublishScreen(vm: CommunityViewModel) {
             )
             else -> PublishMetaStep(
                 title = title,
-                onTitleChange = { if (it.length <= 60) title = it },
+                onTitleChange = { title = it },
                 summary = summary,
-                onSummaryChange = { if (it.length <= 3000) summary = it },
+                onSummaryChange = { summary = it },
                 topicInput = topicInput,
                 onTopicInputChange = { topicInput = it },
                 topics = topics,
@@ -241,7 +292,7 @@ fun PublishScreen(vm: CommunityViewModel) {
                 onLinkInputChange = { linkInput = it },
                 links = links,
                 onAddLink = { raw ->
-                    val clean = raw.trim()
+                    val clean = normalizeNetdiskLink(raw)
                     if (clean.isNotEmpty()) links.add(clean)
                 },
                 onRemoveLink = { links.remove(it) },
@@ -258,7 +309,7 @@ fun PublishScreen(vm: CommunityViewModel) {
                         body = summary.trim().ifBlank { draftText.trim() }
                     )
                 },
-                onPublish = { submit() }
+                onPublish = { blocks -> submit(blocks) }
             )
         }
 
@@ -294,7 +345,7 @@ private fun WriteThoughtStep(
     onClose: () -> Unit,
     onNext: () -> Unit
 ) {
-    val canNext = text.trim().length >= 10
+    val canNext = text.trim().isNotEmpty()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -693,7 +744,14 @@ private fun PreviewStyleStep(
 // 第三步：发布笔记（仿小红书发布页）
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 展开说说里的图文块：文字和图片按用户插入顺序交错排列。 */
+private sealed interface EditorBlock {
+    val id: Long
+    data class Text(override val id: Long, val value: TextFieldValue) : EditorBlock
+    data class Image(override val id: Long, val uri: Uri) : EditorBlock
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun PublishMetaStep(
     title: String,
@@ -722,21 +780,174 @@ private fun PublishMetaStep(
     coverVariant: Int,
     onBack: () -> Unit,
     onSaveDraft: () -> Unit,
-    onPublish: () -> Unit
+    onPublish: (List<EditorBlock>) -> Unit
 ) {
-    // 新建链接输入框只由下方「＋ 添加网盘链接」胶囊按钮打开。
-    var linkOpen by remember { mutableStateOf(false) }
+    // 网盘链接弹窗：点上方「网盘」按钮弹出，确认后在正文下方插入网盘块。
+    var linkDialogOpen by remember { mutableStateOf(false) }
+    // 展开说说图文混排：按光标位置插入图片，图片前后都可以继续输入文字。
+    val editorBlocks = remember {
+        mutableStateListOf<EditorBlock>().apply {
+            add(EditorBlock.Text(0L, TextFieldValue(summary)))
+        }
+    }
+    var activeTextId by remember { mutableStateOf(0L) }
+    var nextBlockId by remember { mutableIntStateOf(1) }
+    var requestSummaryFocus by remember { mutableIntStateOf(0) }
+    val summaryFocus = remember { FocusRequester() }
+    val summaryKeyboard = LocalSoftwareKeyboardController.current
+    val summaryBringIntoView = remember { BringIntoViewRequester() }
+    val summaryScope = rememberCoroutineScope()
+    var activeTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val activeEditorText = editorBlocks.firstOrNull { it.id == activeTextId } as? EditorBlock.Text
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    fun bringCursorIntoView(layout: TextLayoutResult?) {
+        val block = editorBlocks.firstOrNull { it.id == activeTextId } as? EditorBlock.Text ?: return
+        val offset = block.value.selection.end.coerceIn(0, block.value.text.length)
+        val lineBottom: Float
+        val lineTop: Float
+        val layoutWidth: Float
+        if (layout != null) {
+            val line = layout.getLineForOffset(offset).coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
+            lineTop = layout.getLineTop(line)
+            lineBottom = layout.getLineBottom(line)
+            layoutWidth = layout.size.width.toFloat()
+        } else {
+            lineTop = 0f
+            lineBottom = with(density) { 30.dp.toPx() }
+            layoutWidth = with(density) { 300.dp.toPx() }
+        }
+        val rectTop = (lineTop - 28f).coerceAtLeast(0f)
+        // 额外留出约 50dp 空白，保证输入光标在固定图片/网盘工具栏上方，不被贴近或盖住。
+        val rectBottom = lineBottom + with(density) { 50.dp.toPx() }
+        summaryScope.launch {
+            runCatching {
+                summaryBringIntoView.bringIntoView(
+                    Rect(
+                        left = 0f,
+                        top = rectTop,
+                        right = layoutWidth.coerceAtLeast(1f),
+                        bottom = rectBottom
+                    )
+                )
+            }
+        }
+    }
+
+    fun syncSummary() {
+        onSummaryChange(
+            editorBlocks.filterIsInstance<EditorBlock.Text>().joinToString("") { it.value.text }
+        )
+    }
+
+    fun removeEditorImage(id: Long) {
+        val idx = editorBlocks.indexOfFirst { it.id == id && it is EditorBlock.Image }
+        if (idx < 0) return
+        editorBlocks.removeAt(idx)
+        if (idx > 0 && idx < editorBlocks.size) {
+            val left = editorBlocks[idx - 1]
+            val right = editorBlocks[idx]
+            if (left is EditorBlock.Text && right is EditorBlock.Text) {
+                val merged = left.value.text + right.value.text
+                editorBlocks[idx - 1] = EditorBlock.Text(
+                    id = left.id,
+                    value = TextFieldValue(merged, TextRange(merged.length))
+                )
+                editorBlocks.removeAt(idx)
+                if (activeTextId == right.id) activeTextId = left.id
+            }
+        }
+        syncSummary()
+    }
+
+    fun insertImagesAtCursor(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val imageCount = editorBlocks.count { it is EditorBlock.Image }
+        val accepted = uris
+            .distinct()
+            .filter { uri -> editorBlocks.none { it is EditorBlock.Image && it.uri == uri } }
+            .take((9 - imageCount).coerceAtLeast(0))
+        if (accepted.isEmpty()) return
+        var index = editorBlocks.indexOfFirst { it.id == activeTextId && it is EditorBlock.Text }
+        if (index < 0) index = editorBlocks.indexOfLast { it is EditorBlock.Text }
+        val current = editorBlocks.getOrNull(index) as? EditorBlock.Text
+        val value = current?.value ?: TextFieldValue("")
+        val rawStart = value.selection.start.coerceIn(0, value.text.length)
+        val rawEnd = value.selection.end.coerceIn(0, value.text.length)
+        val start = minOf(rawStart, rawEnd)
+        val end = maxOf(rawStart, rawEnd)
+        val before = value.text.substring(0, start)
+        val after = value.text.substring(end)
+        var insertAt: Int
+        if (current != null) {
+            if (before.isEmpty()) {
+                editorBlocks.removeAt(index)
+                insertAt = index
+            } else {
+                editorBlocks[index] = EditorBlock.Text(
+                    id = current.id,
+                    value = TextFieldValue(before, TextRange(before.length))
+                )
+                insertAt = index + 1
+            }
+        } else {
+            insertAt = editorBlocks.size
+        }
+        accepted.forEach { uri ->
+            editorBlocks.add(insertAt, EditorBlock.Image(nextBlockId++.toLong(), uri))
+            insertAt++
+        }
+        val trailing = EditorBlock.Text(
+            id = nextBlockId++.toLong(),
+            value = TextFieldValue(after, TextRange(0))
+        )
+        editorBlocks.add(insertAt, trailing)
+        activeTextId = trailing.id
+        syncSummary()
+        requestSummaryFocus++
+    }
+
+    val inlineImagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        insertImagesAtCursor(uris)
+    }
+    LaunchedEffect(requestSummaryFocus) {
+        if (requestSummaryFocus > 0) {
+            delay(60)
+            runCatching { summaryFocus.requestFocus() }
+            summaryKeyboard?.show()
+        }
+    }
+    // 输入或键盘弹出时，把光标所在行滚到固定工具栏上方，保证最后输入的文字始终可见并留有间距。
+    LaunchedEffect(
+        activeTextId,
+        activeEditorText?.value?.text,
+        activeEditorText?.value?.selection,
+        imeVisible,
+        requestSummaryFocus
+    ) {
+        delay(45)
+        bringCursorIntoView(activeTextLayout)
+    }
+    // 插入图片或键盘弹出时布局会连续变化，多次校正滚动位置，确保图片下方的新输入框始终露出并留出间距。
+    LaunchedEffect(activeTextId, requestSummaryFocus, imeVisible) {
+        if (requestSummaryFocus > 0 || imeVisible) {
+            delay(100)
+            bringCursorIntoView(activeTextLayout)
+            delay(220)
+            bringCursorIntoView(activeTextLayout)
+            delay(260)
+            bringCursorIntoView(activeTextLayout)
+            delay(300)
+            bringCursorIntoView(activeTextLayout)
+        }
+    }
     // 社区选择用底部弹层。
     var communitySheet by remember { mutableStateOf(false) }
     val metaScroll = rememberScrollState()
-    // 展开粘贴框或新增链接后自动滚到底，避免内容被底部按钮挡住。
-    LaunchedEffect(linkOpen, links.size) {
-        if (linkOpen || links.isNotEmpty()) {
-            withFrameNanos { }
-            withFrameNanos { }
-            metaScroll.animateScrollTo(metaScroll.maxValue)
-        }
-    }
+    val context = LocalContext.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -744,7 +955,6 @@ private fun PublishMetaStep(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 顶栏：仿小红书发布页——左侧返回箭头；打字弹出键盘时右上角出现「存草稿 + 发布」胶囊
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -787,7 +997,9 @@ private fun PublishMetaStep(
                             .height(32.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(XhsRed)
-                            .noRippleClickable { onPublish() }
+                            .noRippleClickable {
+                            onPublish(editorBlocks.toList())
+                        }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -899,39 +1111,134 @@ private fun PublishMetaStep(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                // ---------------- 展开说说：加高，随输入自动增高 ----------------
-                Box(
+                // ---------------- 展开说说：图文按光标位置交错排列，图片前后都能继续输入 ----------------
+                val onlyEmptyText = editorBlocks.size == 1 &&
+                    (editorBlocks.firstOrNull() as? EditorBlock.Text)?.value?.text?.isEmpty() == true
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 150.dp)
                 ) {
-                    if (summary.isEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "展开说说",
-                                color = Color(0xFFBDBDBD),
-                                fontSize = 17.sp,
-                                lineHeight = 27.sp
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = null,
-                                tint = Color(0xFFBDBDBD),
-                                modifier = Modifier.size(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (onlyEmptyText) Modifier.heightIn(min = 150.dp) else Modifier)
+                    ) {
+                        if (onlyEmptyText) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "展开说说",
+                                    color = Color(0xFFBDBDBD),
+                                    fontSize = 17.sp,
+                                    lineHeight = 27.sp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = null,
+                                    tint = Color(0xFFBDBDBD),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            editorBlocks.forEach { block ->
+                                when (block) {
+                                    is EditorBlock.Text -> {
+                                        if (block.id == activeTextId) {
+                                            BasicTextField(
+                                                value = block.value,
+                                                onValueChange = { newValue ->
+                                                    val i = editorBlocks.indexOfFirst { it.id == block.id }
+                                                    if (i >= 0) {
+                                                        editorBlocks[i] = block.copy(value = newValue)
+                                                    }
+                                                    syncSummary()
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .bringIntoViewRequester(summaryBringIntoView)
+                                                    .padding(bottom = 18.dp)
+                                                    .focusRequester(summaryFocus),
+                                                textStyle = TextStyle(fontSize = 17.sp, lineHeight = 27.sp, color = Ink),
+                                                cursorBrush = SolidColor(XhsRed),
+                                                onTextLayout = { layout ->
+                                                    activeTextLayout = layout
+                                                    bringCursorIntoView(layout)
+                                                    summaryScope.launch {
+                                                        delay(120)
+                                                        bringCursorIntoView(activeTextLayout)
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            Text(
+                                                text = block.value.text.ifEmpty { " " },
+                                                color = Ink,
+                                                fontSize = 17.sp,
+                                                lineHeight = 27.sp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .noRippleClickable {
+                                                        activeTextId = block.id
+                                                        requestSummaryFocus++
+                                                    }
+                                            )
+                                        }
+                                    }
+                                    is EditorBlock.Image -> {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(112.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CardWhite)
+                                            ) {
+                                                LocalImageThumb(uri = block.uri, modifier = Modifier.fillMaxSize())
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(5.dp)
+                                                        .size(22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0x99000000))
+                                                        .noRippleClickable { removeEditorImage(block.id) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = "移除正文图片",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (links.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        links.forEach { item ->
+                            LinkCard(
+                                text = item,
+                                onClick = { openNetdiskLink(context, item) },
+                                onRemove = { onRemoveLink(item) }
                             )
                         }
                     }
-                    BasicTextField(
-                        value = summary,
-                        onValueChange = onSummaryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 17.sp, lineHeight = 27.sp, color = Ink),
-                        cursorBrush = SolidColor(XhsRed)
-                    )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1141,130 +1448,61 @@ private fun PublishMetaStep(
                     )
                 }
 
-                // ---------------- 网盘：与社区拉开距离并用细线分隔；和社区一样只是纯文字功能提醒，不折叠 ----------------
-                Spacer(Modifier.height(24.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.6.dp)
-                        .background(Color(0xFFEDEDED))
-                )
-                Spacer(Modifier.height(4.dp))
+                // 底部留白，避免最后内容被固定工具栏和底栏遮挡
+                Spacer(Modifier.height(20.dp))
+            }
+
+            // ---------------- 固定工具栏：始终位于存草稿 / 发布帖子上方 ----------------
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.6.dp)
+                    .background(Color(0xFFEDEDED))
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFF5F5F5))
+                        .noRippleClickable { inlineImagePicker.launch("image/*") }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = "插入图片",
+                        tint = InkSoft,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("图片", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFF5F5F5))
+                        .noRippleClickable { linkDialogOpen = true }
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Cloud,
-                        contentDescription = null,
+                        contentDescription = "添加网盘链接",
                         tint = InkSoft,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Text(text = "网盘", color = Ink, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    if (links.isNotEmpty()) {
-                        Text("${links.size} 个链接", color = InkFaint, fontSize = 15.5.sp)
-                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text("网盘", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
-                links.forEach { item ->
-                    Spacer(Modifier.height(8.dp))
-                    LinkCard(text = item, onRemove = { onRemoveLink(item) })
-                }
-                if (links.isEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("还没有添加网盘链接", color = InkGhost, fontSize = 14.sp)
-                }
-                // 最后一条链接（或空态提示）下面显示胶囊长方形「＋ 添加网盘链接」按钮
-                if (!linkOpen) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFFFFECEF))
-                            .noRippleClickable { linkOpen = true }
-                            .padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "再添加一个网盘链接",
-                            tint = XhsRed,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "添加网盘链接",
-                            color = XhsRed,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-                // 输入位置始终显示在最后一条链接下方
-                if (linkOpen) {
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF5F5F5))
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        BasicTextField(
-                            value = linkInput,
-                            onValueChange = onLinkInputChange,
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 15.sp, color = Ink),
-                            cursorBrush = SolidColor(XhsRed),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (linkInput.isEmpty()) {
-                                        Text("粘贴百度网盘 / 夸克 / 阿里云盘链接", color = Color(0xFFB0B0B0), fontSize = 15.sp)
-                                    }
-                                    inner()
-                                }
-                            }
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(XhsRed)
-                            .noRippleClickable {
-                                if (linkInput.isNotBlank()) {
-                                    onAddLink(linkInput)
-                                    onLinkInputChange("")
-                                    linkOpen = false
-                                }
-                            }
-                            .padding(horizontal = 22.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "发布链接",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.6.dp)
-                        .background(Color(0xFFEDEDED))
-                )
-
-                // 底部留白，避免最后内容被固定底栏遮挡
-                Spacer(Modifier.height(72.dp))
             }
 
             // ---------------- 固定底栏：存草稿 + 发布笔记 ----------------
@@ -1293,7 +1531,9 @@ private fun PublishMetaStep(
                         .height(44.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(XhsRed)
-                        .noRippleClickable { onPublish() },
+                        .noRippleClickable {
+                        onPublish(editorBlocks.toList())
+                    },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1401,6 +1641,66 @@ private fun PublishMetaStep(
                 }
             }
         }
+
+        if (linkDialogOpen) {
+            AlertDialog(
+                onDismissRequest = {
+                    onLinkInputChange("")
+                    linkDialogOpen = false
+                },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(16.dp),
+                title = {
+                    Text("添加网盘链接", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        BasicTextField(
+                            value = linkInput,
+                            onValueChange = onLinkInputChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                            cursorBrush = SolidColor(XhsRed),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (linkInput.isEmpty()) {
+                                        Text("粘贴百度网盘 / 夸克 / 阿里云盘链接", color = Color(0xFFB0B0B0), fontSize = 15.sp)
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val clean = linkInput.trim()
+                        if (clean.isNotEmpty()) {
+                            onAddLink(clean)
+                            onLinkInputChange("")
+                            linkDialogOpen = false
+                        }
+                    }) {
+                        Text("确认", color = XhsRed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        onLinkInputChange("")
+                        linkDialogOpen = false
+                    }) {
+                        Text("取消", color = InkSoft, fontSize = 15.sp)
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -1434,14 +1734,45 @@ private fun XhsToolPill(
     }
 }
 
-/** 网盘链接卡片：长条形，右侧红叉一点就删。 */
+private fun normalizeNetdiskLink(raw: String): String {
+    val input = raw.trim()
+    if (input.isEmpty()) return ""
+    val withScheme = Regex("""https?://[^\s]+""").find(input)?.value
+    val bare = Regex("""(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/[^\s]+""").find(input)?.value
+    val candidate = withScheme ?: bare?.let { "https://$it" } ?: input
+    val normalized = if (candidate.startsWith("http://") || candidate.startsWith("https://")) candidate else "https://$candidate"
+    return normalized.trimEnd('，', '。', '；', '）', ')', '”', '’')
+}
+
+private fun openNetdiskLink(context: Context, raw: String) {
+    val url = normalizeNetdiskLink(raw)
+    if (url.isBlank()) return
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        try {
+            val fallback = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.baidu.com/s?wd=" + Uri.encode(url))
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            context.startActivity(fallback)
+        } catch (_: Exception) {
+        }
+    }
+}
+
+/** 网盘链接卡片：点击卡片打开链接，右侧红叉删除。 */
 @Composable
-private fun LinkCard(text: String, onRemove: () -> Unit) {
+private fun LinkCard(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xFFF7F7F7))
+            .noRippleClickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1464,7 +1795,14 @@ private fun LinkCard(text: String, onRemove: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "打开",
+            color = XhsRed,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
                 .size(26.dp)
@@ -1516,6 +1854,25 @@ private fun LocalImageThumb(uri: Uri, modifier: Modifier = Modifier) {
             Text("图片", color = InkGhost, fontSize = 11.sp)
         }
     }
+}
+
+/** 把展开说说里插入的图片复制到应用私有目录，发帖后即使相册授权失效也能继续显示。 */
+private fun copyInlineImagesToFiles(context: Context, uris: List<Uri>): Map<Uri, String> {
+    if (uris.isEmpty()) return emptyMap()
+    val dir = File(context.filesDir, "published_images").apply { mkdirs() }
+    val stamp = System.currentTimeMillis()
+    val result = linkedMapOf<Uri, String>()
+    uris.distinct().forEachIndexed { index, uri ->
+        runCatching {
+            val target = File(dir, "inline_${stamp}_$index.img")
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+                true
+            } ?: false
+            if (copied && target.length() > 0L) result[uri] = target.absolutePath
+        }
+    }
+    return result
 }
 
 // ---------------------------------------------------------------------------

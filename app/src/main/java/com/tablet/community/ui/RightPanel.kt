@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Search
@@ -103,6 +104,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -610,15 +612,18 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                 val galleries = when {
                     post.media.isEmpty() -> listOf(PostMedia(palette = 0, label = post.title))
                     !post.isSeed && post.kind == PostKind.IMAGE_TEXT && post.video == null -> {
-                        // 文字图片帖：帖子内部同样按「一行 6 字、一页 5 行」重新排版分页
-                        val pages = coverRepaginate(post.media.map { it.label })
-                        pages.mapIndexed { index, label ->
+                        // 文字图片帖：保留展开说说里插入的真实图片；其余文字按「一行 6 字、一页 5 行」重新分页。
+                        val imageMedias = post.media.filter { !it.imageUrl.isNullOrBlank() }
+                        val textMedias = post.media.filter { it.imageUrl.isNullOrBlank() }
+                        val pages = coverRepaginate(textMedias.map { it.label })
+                        val textCards = pages.mapIndexed { index, label ->
                             PostMedia(
-                                palette = post.media.getOrNull(index)?.palette
-                                    ?: post.media.first().palette,
+                                palette = textMedias.getOrNull(index)?.palette
+                                    ?: textMedias.firstOrNull()?.palette ?: 0,
                                 label = label
                             )
                         }
+                        imageMedias + textCards
                     }
                     else -> post.media
                 }
@@ -661,15 +666,18 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                     onLongClick = { mediaSheetOpen = true }
                                 )
                         ) {
-                            val isTextCover = !post.isSeed && post.kind == PostKind.IMAGE_TEXT &&
+                            val isTextCover = item.imageUrl.isNullOrBlank() &&
+                            !post.isSeed && post.kind == PostKind.IMAGE_TEXT &&
                             post.video == null && post.media.isNotEmpty()
                         if (isTextCover) {
+                            val textPageCount = galleries.count { it.imageUrl.isNullOrBlank() }
+                            val textPage = galleries.take(page).count { it.imageUrl.isNullOrBlank() }
                             CoverCard(
                                 text = item.label,
                                 style = item.palette,
                                 variant = 0,
-                                page = page,
-                                pageCount = galleries.size,
+                                page = textPage,
+                                pageCount = textPageCount.coerceAtLeast(1),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(artHeight),
@@ -849,13 +857,38 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
 
                     Spacer(Modifier.height(10.dp))
 
-                    // 正文
-                    Text(
-                        text = post.content,
-                        color = Ink.copy(alpha = 0.9f),
-                        fontSize = 15.5.sp,
-                        lineHeight = 26.sp
-                    )
+                    // 正文：展开说说里插入的图片按输入顺序直接显示在正文区域，不放进封面图集。
+                    if (post.inlineBlocks.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            post.inlineBlocks.forEach { block ->
+                                val imageUrl = block.imageUrl
+                                if (!imageUrl.isNullOrBlank()) {
+                                    NetworkImage(
+                                        url = imageUrl,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(220.dp),
+                                        cornerRadius = 12.dp,
+                                        contentScale = ContentScale.Fit
+                                    )
+                                } else if (block.text.isNotEmpty()) {
+                                    Text(
+                                        text = block.text,
+                                        color = Ink.copy(alpha = 0.9f),
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 26.sp
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = post.content,
+                            color = Ink.copy(alpha = 0.9f),
+                            fontSize = 15.5.sp,
+                            lineHeight = 26.sp
+                        )
+                    }
 
                     // 行内话题标签
                     if (post.tags.isNotEmpty()) {
@@ -1050,8 +1083,24 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                         )
                     } else {
                         val allComments = post.comments
+                        val pinnedId = post.pinnedCommentId
+                        fun rootIdOf(id: String): String {
+                            var current = allComments.firstOrNull { it.id == id } ?: return id
+                            val seen = mutableSetOf<String>()
+                            while (!current.parentId.isNullOrEmpty() && seen.add(current.id)) {
+                                current = allComments.firstOrNull { it.id == current.parentId } ?: break
+                            }
+                            return current.id
+                        }
+                        val pinnedRootId = pinnedId?.let { rootIdOf(it) }
+                        val pinnedIsTopLevel = pinnedId != null && allComments.any {
+                            it.id == pinnedId && it.parentId.isNullOrEmpty()
+                        }
                         val topLevel = allComments.filter { it.parentId.isNullOrEmpty() }
-                            .sortedByDescending { it.createdAt }
+                            .sortedWith(
+                                compareByDescending<Comment> { it.id == pinnedRootId }
+                                    .thenByDescending { it.createdAt }
+                            )
                         fun childrenOf(id: String) =
                             allComments.filter { it.parentId == id }.sortedBy { it.createdAt }
                         topLevel.forEach { comment ->
@@ -1063,6 +1112,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                 onReply = { startReply(comment.authorName, comment.id) },
                                 onReport = { vm.openCommentReport(post.id, comment.id) },
                                 isPostAuthor = comment.authorId == post.authorId,
+                                pinned = comment.id == pinnedId,
                                 disliked = dislikedComments.contains(comment.id),
                                 onDislike = { dislikedComments = dislikedComments + comment.id },
                                 onLongPress = { actionComment = comment },
@@ -1073,7 +1123,9 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                             val replies = childrenOf(comment.id)
                             if (replies.isNotEmpty()) {
                                 // 每条评论只用一个统一计数：默认展示 1 条（含该回复下的回复），每次点击多展示 5 条，直到全部展示
-                                val limit = threadShowCount[comment.id] ?: 1
+                                // 置顶的是回复时，自动展开其所在楼层，保证置顶内容可见。
+                                val limit = if (!pinnedIsTopLevel && comment.id == pinnedRootId) 999
+                                else threadShowCount[comment.id] ?: 1
                                 val visibleReplies = replies.take(limit)
                                 val hiddenCount = (replies.size - visibleReplies.size) + visibleReplies.sumOf { r ->
                                     val c = childrenOf(r.id).size
@@ -1091,6 +1143,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                             onReply = { startReply(reply.authorName, reply.id) },
                                             onReport = { vm.openCommentReport(post.id, reply.id) },
                                             isPostAuthor = reply.authorId == post.authorId,
+                                            pinned = reply.id == pinnedId,
                                             disliked = dislikedComments.contains(reply.id),
                                             onDislike = { dislikedComments = dislikedComments + reply.id },
                                             onLongPress = { actionComment = reply },
@@ -1110,6 +1163,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                                     onReply = { startReply(child.authorName, reply.id) },
                                                     onReport = { vm.openCommentReport(post.id, child.id) },
                                                     isPostAuthor = child.authorId == post.authorId,
+                                                    pinned = child.id == pinnedId,
                                                     disliked = dislikedComments.contains(child.id),
                                                     onDislike = { dislikedComments = dislikedComments + child.id },
                                                     onLongPress = { actionComment = child },
@@ -1395,6 +1449,8 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                 favorited = favoritedComments.contains(c.id),
                 disliked = dislikedComments.contains(c.id),
                 isOwn = c.authorId == ME_ID,
+                canPin = post.authorId == ME_ID,
+                pinned = post.pinnedCommentId == c.id,
                 onDismiss = { actionComment = null },
                 onReply = {
                     actionComment = null
@@ -1430,6 +1486,10 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                 onDelete = {
                     actionComment = null
                     vm.deleteComment(post.id, c.id)
+                },
+                onPin = {
+                    actionComment = null
+                    vm.togglePinComment(post.id, c.id)
                 }
             )
         }
@@ -1686,6 +1746,7 @@ fun CommentRow(
     onReply: () -> Unit,
     onReport: () -> Unit = {},
     isPostAuthor: Boolean = false,
+    pinned: Boolean = false,
     disliked: Boolean = false,
     onDislike: () -> Unit = {},
     onLongPress: () -> Unit = {},
@@ -1716,6 +1777,22 @@ fun CommentRow(
                         fontSize = 13.5.sp,
                         maxLines = 1
                     )
+                    if (pinned) {
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFFFE8EB))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "置顶",
+                                color = Color(0xFFFF2442),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     if (isPostAuthor) {
                         Spacer(Modifier.width(5.dp))
                         Box(
@@ -1805,6 +1882,7 @@ private fun ReplyRow(
     onReply: () -> Unit,
     onReport: () -> Unit,
     isPostAuthor: Boolean = false,
+    pinned: Boolean = false,
     disliked: Boolean = false,
     onDislike: () -> Unit = {},
     onLongPress: () -> Unit = {},
@@ -1836,6 +1914,17 @@ private fun ReplyRow(
                         fontSize = 12.5.sp,
                         maxLines = 1
                     )
+                    if (pinned) {
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFFFE8EB))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text("置顶", color = Color(0xFFFF2442), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     if (isPostAuthor) {
                         Spacer(Modifier.width(4.dp))
                         Box(
@@ -1981,13 +2070,16 @@ private fun CommentActionSheet(
     favorited: Boolean,
     disliked: Boolean,
     isOwn: Boolean,
+    canPin: Boolean,
+    pinned: Boolean,
     onDismiss: () -> Unit,
     onReply: () -> Unit,
     onFavorite: () -> Unit,
     onCopy: () -> Unit,
     onDislike: () -> Unit,
     onReport: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onPin: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -2049,6 +2141,15 @@ private fun CommentActionSheet(
                     .clip(RoundedCornerShape(14.dp))
                     .background(CardWhite)
             ) {
+                if (canPin) {
+                    CommentSheetRow(
+                        icon = Icons.Rounded.PushPin,
+                        label = if (pinned) "取消置顶" else "置顶",
+                        tint = if (pinned) Orange else Color(0xFF2B2A27),
+                        onClick = onPin
+                    )
+                    CommentSheetDivider()
+                }
                 if (isOwn) {
                     CommentSheetRow(
                         icon = Icons.Rounded.Delete,

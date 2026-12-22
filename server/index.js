@@ -46,10 +46,10 @@ const LEGACY_DEV_JWT_SECRET = "guatiao-dev-secret-change-me";
 const BODY_LIMIT = 2 * 1024 * 1024;
 // 最新版本信息：发布新版本时同步更新这里，或在 Netlify 环境变量中覆盖。
 const LATEST_APP_VERSION = {
-  versionName: process.env.LATEST_APP_VERSION || "2.2.1",
-  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 32),
-  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao.pages.dev/guatiao-v2.2.1.apk",
-  notes: process.env.LATEST_APP_NOTES || "清理全部测试帖子；知乎单列展示并只保留一条；社区标签精简为帖子/商店；优化界面交互与细节。",
+  versionName: process.env.LATEST_APP_VERSION || "2.2.2",
+  versionCode: Number(process.env.LATEST_APP_VERSION_CODE || 33),
+  apkUrl: process.env.LATEST_APP_APK_URL || "https://guatiao.pages.dev/guatiao-v2.2.2.apk",
+  notes: process.env.LATEST_APP_NOTES || "新增展开说说图文混排、评论置顶；正文图片仅在展开说说中显示；清理知乎假回答、假点赞与测试帖；支持账号 1-10 使用 123456 登录。",
 };
 
 // 内容清理：清空全部测试帖与静态演示帖，写入墓碑防止旧客户端回传复活。
