@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -512,6 +513,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
     var composerBounds by remember(post.id) { mutableStateOf<Rect?>(null) }
     val firstMedia = post.media.firstOrNull()
     var mediaSheetOpen by remember(post.id) { mutableStateOf(false) }
+    var fullscreenImage by remember(post.id) { mutableStateOf<String?>(null) }
     var actionComment by remember(post.id) { mutableStateOf<Comment?>(null) }
     var favoritedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
     var dislikedComments by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -662,7 +664,9 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                 .fillMaxWidth()
                                 .height(artHeight)
                                 .combinedClickable(
-                                    onClick = {},
+                                    onClick = {
+                                        if (!item.imageUrl.isNullOrBlank()) fullscreenImage = item.imageUrl
+                                    },
                                     onLongClick = { mediaSheetOpen = true }
                                 )
                         ) {
@@ -867,7 +871,8 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                                         url = imageUrl,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(220.dp),
+                                            .height(220.dp)
+                                            .clickable { fullscreenImage = imageUrl },
                                         cornerRadius = 12.dp,
                                         contentScale = ContentScale.Fit
                                     )
@@ -907,35 +912,7 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                             }
                         }
                     }
-                    // 详情页信息区（对齐网页）：猜你想搜 → 左右顶格的社区卡片 → 发布时间 / 阅读 / IP 属地
-                    Spacer(Modifier.height(12.dp))
-                    val guessKeyword = post.tags.firstOrNull()
-                        ?: community?.name
-                        ?: "瓜条社区"
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CardWhite)
-                            .border(1.dp, Color(0xFFE8E4DD), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = Ink,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("猜你想搜", color = InkFaint, fontSize = 12.5.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = guessKeyword,
-                            color = Ink,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    // 详情页信息区（对齐网页）：社区卡片 → 发布时间 / 阅读 / IP 属地
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
@@ -1509,6 +1486,64 @@ private fun PostDetailPanel(vm: CommunityViewModel, postId: String, focusComment
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        fullscreenImage?.let { url ->
+            FullscreenImageViewer(url = url, onDismiss = { fullscreenImage = null })
+        }
+    }
+}
+
+/** 帖子图片全屏预览：黑色背景完整显示图片，点击或返回关闭。 */
+@Composable
+private fun FullscreenImageViewer(url: String, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            NetworkImage(
+                url = url,
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 0.dp,
+                contentScale = ContentScale.Fit,
+                backgroundColor = Color.Transparent
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 10.dp, end = 14.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x66000000))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "关闭全屏图片",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }

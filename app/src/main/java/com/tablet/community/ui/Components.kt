@@ -236,7 +236,8 @@ fun NetworkImage(
     url: String,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 16.dp,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    backgroundColor: Color = Color(0xFFF2F2F2)
 ) {
     val isLocalFile = url.startsWith("/") || url.startsWith("file://")
     val localPath = if (url.startsWith("file://")) url.removePrefix("file://") else url
@@ -273,7 +274,7 @@ fun NetworkImage(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFFF2F2F2))
+            .background(backgroundColor)
     ) {
         bitmap?.let {
             Image(

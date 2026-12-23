@@ -20,7 +20,7 @@ if (hasReleaseSigning) {
 }
 
 // 版本号只在这里维护一处
-val appVersionName = "2.2.2"
+val appVersionName = "2.2.3"
 val publishApkBuild = providers.gradleProperty("publishApk").isPresent
 
 android {
@@ -32,7 +32,7 @@ android {
         applicationId = "com.tablet.community"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
+        versionCode = 34
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "瓜条 v$appVersionName"
         buildConfigField("String", "API_BASE", "\"https://guatiao.pages.dev\"")

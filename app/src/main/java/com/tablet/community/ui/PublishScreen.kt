@@ -819,7 +819,7 @@ private fun PublishMetaStep(
             layoutWidth = with(density) { 300.dp.toPx() }
         }
         val rectTop = (lineTop - 28f).coerceAtLeast(0f)
-        // 额外留出约 50dp 空白，保证输入光标在固定图片/网盘工具栏上方，不被贴近或盖住。
+        // 额外留出约 50dp 空白，保证输入光标在底部存草稿 / 发布栏上方，不被贴近或盖住。
         val rectBottom = lineBottom + with(density) { 50.dp.toPx() }
         summaryScope.launch {
             runCatching {
@@ -920,7 +920,7 @@ private fun PublishMetaStep(
             summaryKeyboard?.show()
         }
     }
-    // 输入或键盘弹出时，把光标所在行滚到固定工具栏上方，保证最后输入的文字始终可见并留有间距。
+    // 输入或键盘弹出时，把光标所在行滚到底部存草稿 / 发布栏上方，保证最后输入的文字始终可见并留有间距。
     LaunchedEffect(
         activeTextId,
         activeEditorText?.value?.text,
@@ -1238,7 +1238,52 @@ private fun PublishMetaStep(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+                // ---------------- 图片 / 网盘：放在话题上方 ----------------
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .noRippleClickable { inlineImagePicker.launch("image/*") }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = "插入图片",
+                            tint = InkSoft,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("图片", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFFF5F5F5))
+                            .noRippleClickable { linkDialogOpen = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Cloud,
+                            contentDescription = "添加网盘链接",
+                            tint = InkSoft,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("网盘", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1448,62 +1493,17 @@ private fun PublishMetaStep(
                     )
                 }
 
-                // 底部留白，避免最后内容被固定工具栏和底栏遮挡
+                // 底部留白
                 Spacer(Modifier.height(20.dp))
             }
 
-            // ---------------- 固定工具栏：始终位于存草稿 / 发布帖子上方 ----------------
+            // ---------------- 固定底栏上方分割线 ----------------
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.6.dp)
                     .background(Color(0xFFEDEDED))
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFFF5F5F5))
-                        .noRippleClickable { inlineImagePicker.launch("image/*") }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoLibrary,
-                        contentDescription = "插入图片",
-                        tint = InkSoft,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("图片", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFFF5F5F5))
-                        .noRippleClickable { linkDialogOpen = true }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cloud,
-                        contentDescription = "添加网盘链接",
-                        tint = InkSoft,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("网盘", color = InkSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-            }
 
             // ---------------- 固定底栏：存草稿 + 发布笔记 ----------------
             Row(
